@@ -1,11 +1,11 @@
 # WinMaster
 
 <div align="center">
-  <h1>🔧 WinMaster v1.1.7</h1>
+  <h1>🔧 WinMaster v1.1.8</h1>
   <p><strong>Windows Utility & Software Installer</strong></p>
   <p><em>TICK → RUN → DONE</em></p>
   
-  ![Version](https://img.shields.io/badge/version-1.1.7-6C63FF?style=flat-square)
+  ![Version](https://img.shields.io/badge/version-1.1.8-6C63FF?style=flat-square)
   ![Platform](https://img.shields.io/badge/platform-Windows-blue?style=flat-square)
   ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square)
   ![WPF](https://img.shields.io/badge/UI-WPF-0078D4?style=flat-square)
@@ -126,7 +126,15 @@ powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1
 
 ## 📝 Nhật ký thay đổi (Changelog)
 
-### [v1.1.7] — 30/10/2026 *(Phiên bản hiện tại)*
+### [v1.1.8] — 29/11/2026 *(Phiên bản hiện tại)*
+- **Nâng cấp Tweaks IDM Activation (IAS):**
+  - Chuyển lệnh Online sang nguồn chính thức mới nhất: `iwr -useb https://raw.githubusercontent.com/hanmaoye/IDM-Activation-Script/main/IAS.ps1 | iex`
+  - Tích hợp trọn bộ script kích hoạt Offline độc lập mới nhất từ `hanmaoye/IDM-Activation-Script` (`IAS.cmd`), cho phép kích hoạt hoàn toàn ngoại tuyến không cần mạng.
+  - Tinh chỉnh công tắc gạt Online/Offline hiển thị và thực thi chuẩn xác theo từng chế độ đã chọn.
+
+---
+
+### [v1.1.7] — 30/10/2026
 - **Thêm mục Win11Debloat vào menu Tweaks:**
   - Tích hợp công cụ **Win11Debloat** giúp gỡ bỏ bloatware, tắt telemetry và tối ưu hóa Windows 11 một cách nhanh chóng, an toàn.
   - Script chạy trực tiếp qua PowerShell: ` & ([scriptblock]::Create((irm "https://debloat.raphi.re/"))) `
@@ -201,6 +209,7 @@ powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1
 | **v1.1.5** | 3 chế độ cài đặt, PowerShell Live Log, dọn dẹp YAML, chuẩn hóa 13 ứng dụng | ✅ Hoàn thành |
 | **v1.1.6** | Chuẩn hóa vị trí cài đặt mặc định, nút xóa log Tweak, hỗ trợ gói .appinstaller | ✅ Hoàn thành |
 | **v1.1.7** | Thêm Win11Debloat vào menu Tweaks | ✅ Hoàn thành |
+| **v1.1.8** | Cập nhật Tweaks IDM Activation (Online/Offline) và bộ IAS mới | ✅ Hoàn thành |
 | **v1.2.0** | Menu WinPE: Bộ công cụ tạo USB cứu hộ, sao lưu và khôi phục Windows | 🚀 Kế hoạch |
 ---
 

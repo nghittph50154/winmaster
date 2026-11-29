@@ -29,7 +29,7 @@ public partial class TweakOptionViewModel : ObservableObject
 
     public string ToggleModeText => IsOnlineMode ? "ONLINE" : "OFFLINE";
     public string ToggleModeToolTip => IsOnlineMode
-        ? "Chế độ Online: Chạy script kích hoạt trực tiếp từ server Coporton qua Internet."
+        ? "Chế độ Online: Chạy script kích hoạt trực tiếp từ GitHub qua Internet."
         : "Chế độ Offline: Chạy bộ script và file kích hoạt từ thư mục nội bộ trong máy.";
 
     private readonly string _onlineCommand;
@@ -42,7 +42,7 @@ public partial class TweakOptionViewModel : ObservableObject
         Description = description;
         _commandText = commandText;
         _onlineCommand = commandText;
-        _offlineCommand = @"& "".\scripts\IDM\ActivateIDM.ps1""";
+        _offlineCommand = @"& "".\scripts\IDM\IAS.cmd""";
         ShellType = shellType;
         ShowCode = showCode;
     }

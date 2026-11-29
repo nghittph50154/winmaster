@@ -54,7 +54,7 @@ public partial class TweaksViewModel : ObservableObject
             "idm_act",
             "IDM Activation (IAS)",
             "Kích hoạt và tự động cập nhật bản quyền Internet Download Manager (IDM).",
-            "irm https://coporton.com/ias | iex",
+            "iwr -useb https://raw.githubusercontent.com/hanmaoye/IDM-Activation-Script/main/IAS.ps1 | iex",
             "powershell",
             showCode: true);
 
@@ -134,17 +134,17 @@ public partial class TweaksViewModel : ObservableObject
                 {
                     exePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
                     if (!File.Exists(exePath)) exePath = "powershell.exe";
-                                        // Kiểm tra và ưu tiên chạy file script/cmd nội bộ trong thư mục scripts/
+                                        // Kiểm tra và ưu tiên chạy file script/cmd nội bộ trong thư mục scripts/ khi ở chế độ Offline
                     string? localScriptPath = null;
                     
-                    if (SelectedOption.Id == "idm_act")
+                    if (SelectedOption.Id == "idm_act" && !SelectedOption.IsOnlineMode)
                     {
                         var candidates = new[]
                         {
-                            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "IDM", "ActivateIDM.ps1"),
-                            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\..\scripts\IDM\ActivateIDM.ps1"),
-                            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "IDM", "IASL.cmd"),
-                            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\..\scripts\IDM\IASL.cmd")
+                            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "IDM", "IAS.cmd"),
+                            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\..\scripts\IDM\IAS.cmd"),
+                            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "scripts", "IDM", "IAS.ps1"),
+                            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\..\..\..\scripts\IDM\IAS.ps1")
                         };
 
                         foreach (var c in candidates)
