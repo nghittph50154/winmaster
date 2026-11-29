@@ -188,6 +188,36 @@ try {
         }
     }
 
+    private static bool IsWingetSuccessExitCode(int exitCode)
+        => exitCode == 0
+        || exitCode == 3010
+        || exitCode == 1641
+        || exitCode == unchecked((int)0x8A15002B)  // UPDATE_NOT_APPLICABLE / up to date
+        || exitCode == unchecked((int)0x8A150061)  // PACKAGE_ALREADY_INSTALLED
+        || exitCode == unchecked((int)0x8A15010D); // INSTALLER_REBOOT_REQUIRED
+
+    private static PowerShellResult EnrichWingetResult(PowerShellResult result)
+    {
+        if (IsWingetSuccessExitCode(result.ExitCode))
+        {
+            result.IsSuccess = true;
+            return result;
+        }
+
+        if (string.IsNullOrWhiteSpace(result.Error) && !string.IsNullOrWhiteSpace(result.Output))
+        {
+            var meaningfulLines = result.Output
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim())
+                .Where(l => !string.IsNullOrWhiteSpace(l) && l.Length > 2 && !l.All(c => c is '-' or '\\' or '|' or '/'))
+                .TakeLast(3);
+            var summary = string.Join(" | ", meaningfulLines);
+            if (!string.IsNullOrWhiteSpace(summary))
+                result.Error = $"{summary} (exit code: 0x{result.ExitCode:X})";
+        }
+        return result;
+    }
+
     /// <summary>
     /// Runs a winget command.
     /// </summary>
@@ -199,15 +229,15 @@ try {
         // Automatically check and install WinGet like WinUtil before executing
         await EnsureWingetInstalledAsync(outputProgress, cancellationToken);
 
-        // 1. Try direct path to winget.exe (bypasses AppExecutionAlias error 1920)
+        // 1. Try direct path to winget.exe
         var directWinget = FindWingetExecutable();
         if (!string.IsNullOrEmpty(directWinget))
         {
             try
             {
                 var directResult = await ExecuteAsync(directWinget, wingetArgs, cancellationToken, outputProgress);
-                if (directResult.IsSuccess || directResult.ExitCode == 0 || directResult.ExitCode == unchecked((int)0x8A15002B))
-                    return directResult;
+                if (directResult.ExitCode != -1)
+                    return EnrichWingetResult(directResult);
             }
             catch { }
         }
@@ -216,8 +246,8 @@ try {
         try
         {
             var res = await ExecuteAsync("winget", wingetArgs, cancellationToken, outputProgress);
-            if (res.IsSuccess || res.ExitCode == 0 || res.ExitCode == unchecked((int)0x8A15002B))
-                return res;
+            if (res.ExitCode != -1)
+                return EnrichWingetResult(res);
         }
         catch { }
 
@@ -225,8 +255,8 @@ try {
         try
         {
             var psRes = await RunCommandAsync($"winget {wingetArgs}", cancellationToken, outputProgress);
-            if (psRes.IsSuccess || psRes.ExitCode == 0 || psRes.ExitCode == unchecked((int)0x8A15002B))
-                return psRes;
+            if (psRes.ExitCode != -1)
+                return EnrichWingetResult(psRes);
         }
         catch { }
 
@@ -250,7 +280,17 @@ try {
 
         try
         {
-            // 2. Check WindowsApps DesktopAppInstaller directory
+            // 2. Check AppExecutionAlias (standard Windows entry point that preserves MSIX package identity)
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var aliasPath = Path.Combine(localAppData, @"Microsoft\WindowsApps\winget.exe");
+            if (File.Exists(aliasPath))
+                return aliasPath;
+        }
+        catch { }
+
+        try
+        {
+            // 3. Check WindowsApps DesktopAppInstaller directory as last resort
             var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             var windowsApps = Path.Combine(programFiles, "WindowsApps");
             if (Directory.Exists(windowsApps))
@@ -263,16 +303,6 @@ try {
                         return target;
                 }
             }
-        }
-        catch { }
-
-        try
-        {
-            // 3. Check AppExecutionAlias
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var aliasPath = Path.Combine(localAppData, @"Microsoft\WindowsApps\winget.exe");
-            if (File.Exists(aliasPath))
-                return aliasPath;
         }
         catch { }
 

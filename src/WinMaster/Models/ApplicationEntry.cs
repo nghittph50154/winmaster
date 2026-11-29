@@ -69,6 +69,9 @@ public class InstallerConfig
     [JsonPropertyName("source")]
     public string? Source { get; set; }
 
+    [JsonPropertyName("silentArgs")]
+    public string? SilentArgs { get; set; }
+
     /// <summary>Resolved installer type enum.</summary>
     [JsonIgnore]
     public InstallerType InstallerTypeEnum => Type.ToLowerInvariant() switch
