@@ -8,6 +8,7 @@ pub struct AppRegistryRoot {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct ApplicationEntry {
     pub id: String,
     pub name: String,
@@ -26,6 +27,7 @@ pub struct ApplicationEntry {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct InstallerConfig {
     #[serde(rename = "type")]
     pub installer_type: String,
@@ -41,6 +43,7 @@ pub struct InstallerConfig {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct VerificationConfig {
     #[serde(default)]
     pub strategies: Vec<String>,
