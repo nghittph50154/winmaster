@@ -5,12 +5,13 @@ mod logger;
 mod models;
 mod tweaks;
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use slint::{Model, ModelRc, SharedString, VecModel};
+use slint::{Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::installer::{install_single_app, AppOutcome};
 use crate::logger::LogService;
@@ -22,49 +23,171 @@ use crate::tweaks::execute_tweak;
 
 slint::include_modules!();
 
-fn update_app_visibility(
-    apps_model: &RcModel<AppItem>,
-    entries: &[ApplicationEntry],
-    search: &str,
-    active_category: &str,
-) {
-    let q = search.trim().to_lowercase();
-    for i in 0..apps_model.row_count() {
-        if let Some(mut item) = apps_model.row_data(i) {
-            let cat_ok = active_category == "Tất cả" || item.category.as_str() == active_category;
-            let search_ok = if q.is_empty() {
-                true
-            } else {
-                let entry_tags = entries
-                    .iter()
-                    .find(|e| e.id == item.id.as_str())
-                    .map(|e| e.tags.iter().any(|t| t.to_lowercase().contains(&q)))
-                    .unwrap_or(false);
+thread_local! {
+    static ICON_CACHE: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
+}
 
-                item.name.to_lowercase().contains(&q)
-                    || item.category.to_lowercase().contains(&q)
-                    || item.description.to_lowercase().contains(&q)
-                    || entry_tags
-            };
-            item.visible = cat_ok && search_ok;
-            apps_model.set_row_data(i, item);
+#[derive(Clone)]
+struct AppUiState {
+    entry: ApplicationEntry,
+    selected: bool,
+    status_code: i32,
+    status_text: String,
+    visible: bool,
+}
+
+impl AppUiState {
+    fn to_slint(&self) -> AppItem {
+        AppItem {
+            id: self.entry.id.clone().into(),
+            name: self.entry.display_name.clone().into(),
+            category: self.entry.category.clone().into(),
+            description: self.entry.description.clone().into(),
+            icon: get_cached_icon(&self.entry.id),
+            selected: self.selected,
+            status_code: self.status_code,
+            status_text: self.status_text.clone().into(),
         }
     }
 }
 
-fn recount_selected(apps_model: &RcModel<AppItem>) -> i32 {
-    let mut count = 0;
-    for i in 0..apps_model.row_count() {
-        if let Some(item) = apps_model.row_data(i) {
-            if item.selected {
-                count += 1;
+fn get_cached_icon(app_id: &str) -> Image {
+    ICON_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        if let Some(img) = map.get(app_id) {
+            return img.clone();
+        }
+        let img = resolve_app_icon(app_id);
+        map.insert(app_id.to_string(), img.clone());
+        img
+    })
+}
+
+fn empty_app_item() -> AppItem {
+    AppItem {
+        id: "".into(),
+        name: "".into(),
+        category: "".into(),
+        description: "".into(),
+        icon: Image::default(),
+        selected: false,
+        status_code: 0,
+        status_text: "".into(),
+    }
+}
+
+fn resolve_app_icon(app_id: &str) -> Image {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+
+    let mut base_dirs = Vec::new();
+    if let Some(dir) = exe_dir {
+        base_dirs.push(dir.join("assets").join("icons"));
+        base_dirs.push(dir.join("..").join("..").join("assets").join("icons"));
+    }
+    base_dirs.push(PathBuf::from("assets/icons"));
+
+    for dir in &base_dirs {
+        for ext in ["png", "svg", "ico", "webp"] {
+            let candidate = dir.join(format!("{app_id}.{ext}"));
+            if candidate.exists() {
+                if let Ok(img) = Image::load_from_path(&candidate) {
+                    return img;
+                }
             }
         }
     }
-    count
+
+    for fallback in [
+        Path::new("assets/icon_app.png"),
+        Path::new("assets/WinMaster.ico"),
+    ] {
+        if fallback.exists() {
+            if let Ok(img) = Image::load_from_path(fallback) {
+                return img;
+            }
+        }
+    }
+
+    Image::default()
 }
 
-type RcModel<T> = std::rc::Rc<VecModel<T>>;
+fn sync_app_rows(window: &MainWindow, states: &[AppUiState]) {
+    let mut category_order: Vec<String> = Vec::new();
+    let mut grouped: HashMap<String, Vec<&AppUiState>> = HashMap::new();
+
+    for s in states.iter().filter(|s| s.visible) {
+        if !grouped.contains_key(&s.entry.category) {
+            category_order.push(s.entry.category.clone());
+        }
+        grouped
+            .entry(s.entry.category.clone())
+            .or_default()
+            .push(s);
+    }
+
+    let mut rows = Vec::new();
+    for cat in category_order {
+        if let Some(items) = grouped.get(&cat) {
+            rows.push(AppRow {
+                is_header: true,
+                header_title: format!("{} ({})", cat, items.len()).into(),
+                has0: false,
+                app0: empty_app_item(),
+                has1: false,
+                app1: empty_app_item(),
+                has2: false,
+                app2: empty_app_item(),
+                has3: false,
+                app3: empty_app_item(),
+                has4: false,
+                app4: empty_app_item(),
+                has5: false,
+                app5: empty_app_item(),
+            });
+
+            for chunk in items.chunks(6) {
+                rows.push(AppRow {
+                    is_header: false,
+                    header_title: "".into(),
+                    has0: !chunk.is_empty(),
+                    app0: chunk.first().map(|s| s.to_slint()).unwrap_or_else(empty_app_item),
+                    has1: chunk.len() > 1,
+                    app1: chunk.get(1).map(|s| s.to_slint()).unwrap_or_else(empty_app_item),
+                    has2: chunk.len() > 2,
+                    app2: chunk.get(2).map(|s| s.to_slint()).unwrap_or_else(empty_app_item),
+                    has3: chunk.len() > 3,
+                    app3: chunk.get(3).map(|s| s.to_slint()).unwrap_or_else(empty_app_item),
+                    has4: chunk.len() > 4,
+                    app4: chunk.get(4).map(|s| s.to_slint()).unwrap_or_else(empty_app_item),
+                    has5: chunk.len() > 5,
+                    app5: chunk.get(5).map(|s| s.to_slint()).unwrap_or_else(empty_app_item),
+                });
+            }
+        }
+    }
+
+    window.set_app_rows(ModelRc::from(std::rc::Rc::new(VecModel::from(rows))));
+    let sel_count = states.iter().filter(|s| s.selected).count() as i32;
+    window.set_selected_count(sel_count);
+}
+
+fn apply_filter(states: &mut [AppUiState], search: &str, active_category: &str) {
+    let q = search.trim().to_lowercase();
+    for s in states.iter_mut() {
+        let cat_ok = active_category == "Tất cả" || s.entry.category == active_category;
+        let search_ok = if q.is_empty() {
+            true
+        } else {
+            s.entry.display_name.to_lowercase().contains(&q)
+                || s.entry.category.to_lowercase().contains(&q)
+                || s.entry.description.to_lowercase().contains(&q)
+                || s.entry.tags.iter().any(|t| t.to_lowercase().contains(&q))
+        };
+        s.visible = cat_ok && search_ok;
+    }
+}
 
 fn main() -> Result<(), slint::PlatformError> {
     let rt = Arc::new(
@@ -78,6 +201,19 @@ fn main() -> Result<(), slint::PlatformError> {
     let entries = Arc::new(load_applications());
     let tweaks_state = Arc::new(Mutex::new(default_tweaks()));
     let cancel_flag = Arc::new(Mutex::new(Arc::new(AtomicBool::new(false))));
+
+    let app_states = Arc::new(Mutex::new(
+        entries
+            .iter()
+            .map(|e| AppUiState {
+                entry: e.clone(),
+                selected: false,
+                status_code: 0,
+                status_text: String::new(),
+                visible: true,
+            })
+            .collect::<Vec<_>>(),
+    ));
 
     let window = MainWindow::new()?;
     let weak = window.as_weak();
@@ -98,24 +234,13 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     window.set_categories(ModelRc::from(std::rc::Rc::new(VecModel::from(cat_chips))));
-
-    // Populate apps
-    let app_items: Vec<AppItem> = entries
-        .iter()
-        .map(|e| AppItem {
-            id: e.id.clone().into(),
-            name: e.display_name.clone().into(),
-            category: e.category.clone().into(),
-            description: e.description.clone().into(),
-            selected: false,
-            status_code: 0,
-            status_text: "".into(),
-            visible: true,
-        })
-        .collect();
-    let apps_model = std::rc::Rc::new(VecModel::from(app_items));
-    window.set_apps(ModelRc::from(apps_model.clone()));
+    window.set_total_apps_count(entries.len() as i32);
     window.set_custom_path(default_downloads_dir().into());
+
+    {
+        let guard = app_states.lock().unwrap();
+        sync_app_rows(&window, &guard);
+    }
 
     // Populate tweaks
     let tweak_items: Vec<TweakItem> = {
@@ -140,85 +265,76 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Search
     {
-        let apps_model = apps_model.clone();
-        let entries = entries.clone();
+        let app_states = app_states.clone();
         let weak = weak.clone();
         window.on_search_changed(move |text| {
             if let Some(w) = weak.upgrade() {
                 let cat = w.get_active_category();
-                update_app_visibility(&apps_model, &entries, text.as_str(), cat.as_str());
+                let mut guard = app_states.lock().unwrap();
+                apply_filter(&mut guard, text.as_str(), cat.as_str());
+                sync_app_rows(&w, &guard);
             }
         });
     }
 
     // Category filter
     {
-        let apps_model = apps_model.clone();
-        let entries = entries.clone();
+        let app_states = app_states.clone();
         let weak = weak.clone();
         window.on_category_selected(move |cat| {
             if let Some(w) = weak.upgrade() {
                 w.set_active_category(cat.clone());
                 let search = w.get_search_text();
-                update_app_visibility(&apps_model, &entries, search.as_str(), cat.as_str());
+                let mut guard = app_states.lock().unwrap();
+                apply_filter(&mut guard, search.as_str(), cat.as_str());
+                sync_app_rows(&w, &guard);
             }
         });
     }
 
     // Toggle single app
     {
-        let apps_model = apps_model.clone();
+        let app_states = app_states.clone();
         let weak = weak.clone();
         window.on_toggle_app(move |id| {
-            for i in 0..apps_model.row_count() {
-                if let Some(mut item) = apps_model.row_data(i) {
-                    if item.id == id {
-                        item.selected = !item.selected;
-                        apps_model.set_row_data(i, item);
-                        break;
-                    }
-                }
-            }
             if let Some(w) = weak.upgrade() {
-                w.set_selected_count(recount_selected(&apps_model));
+                let mut guard = app_states.lock().unwrap();
+                if let Some(st) = guard.iter_mut().find(|s| s.entry.id == id.as_str()) {
+                    st.selected = !st.selected;
+                }
+                sync_app_rows(&w, &guard);
             }
         });
     }
 
     // Select All (visible)
     {
-        let apps_model = apps_model.clone();
+        let app_states = app_states.clone();
         let weak = weak.clone();
         window.on_select_all(move || {
-            for i in 0..apps_model.row_count() {
-                if let Some(mut item) = apps_model.row_data(i) {
-                    if item.visible {
-                        item.selected = true;
-                        apps_model.set_row_data(i, item);
+            if let Some(w) = weak.upgrade() {
+                let mut guard = app_states.lock().unwrap();
+                for s in guard.iter_mut() {
+                    if s.visible {
+                        s.selected = true;
                     }
                 }
-            }
-            if let Some(w) = weak.upgrade() {
-                w.set_selected_count(recount_selected(&apps_model));
+                sync_app_rows(&w, &guard);
             }
         });
     }
 
     // Clear Selection
     {
-        let apps_model = apps_model.clone();
+        let app_states = app_states.clone();
         let weak = weak.clone();
         window.on_clear_selection(move || {
-            for i in 0..apps_model.row_count() {
-                if let Some(mut item) = apps_model.row_data(i) {
-                    if item.selected {
-                        item.selected = false;
-                        apps_model.set_row_data(i, item);
-                    }
-                }
-            }
             if let Some(w) = weak.upgrade() {
-                w.set_selected_count(0);
+                let mut guard = app_states.lock().unwrap();
+                for s in guard.iter_mut() {
+                    s.selected = false;
+                }
+                sync_app_rows(&w, &guard);
             }
         });
     }
@@ -254,16 +370,6 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    // Dismiss summary
-    {
-        let weak = weak.clone();
-        window.on_dismiss_summary(move || {
-            if let Some(w) = weak.upgrade() {
-                w.set_show_summary(false);
-            }
-        });
-    }
-
     // Cancel install
     {
         let cancel_flag = cancel_flag.clone();
@@ -282,8 +388,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Run Install Queue
     {
-        let apps_model = apps_model.clone();
-        let entries = entries.clone();
+        let app_states = app_states.clone();
         let rt = rt.clone();
         let logger = logger.clone();
         let cancel_flag = cancel_flag.clone();
@@ -295,35 +400,26 @@ fn main() -> Result<(), slint::PlatformError> {
                 return;
             }
 
-            // 1. Snapshot selected apps
-            let mut selected_ids = Vec::new();
-            for i in 0..apps_model.row_count() {
-                if let Some(item) = apps_model.row_data(i) {
-                    if item.selected {
-                        selected_ids.push(item.id.to_string());
+            // 1. Snapshot selected apps & auto-uncheck immediately
+            let queue: Vec<ApplicationEntry> = {
+                let mut guard = app_states.lock().unwrap();
+                let mut picked = Vec::new();
+                for s in guard.iter_mut() {
+                    if s.selected {
+                        picked.push(s.entry.clone());
+                        s.selected = false;
+                        s.status_code = 1;
+                        s.status_text = "Đang chờ...".into();
                     }
                 }
-            }
-
-            if selected_ids.is_empty() {
-                w.set_status_message("Vui lòng chọn ít nhất một ứng dụng.".into());
-                return;
-            }
-
-            // 2. Auto-uncheck all selected apps immediately & reset their status
-            for i in 0..apps_model.row_count() {
-                if let Some(mut item) = apps_model.row_data(i) {
-                    if item.selected {
-                        item.selected = false;
-                        item.status_code = 1;
-                        item.status_text = "Đang chờ".into();
-                        apps_model.set_row_data(i, item);
-                    }
+                if picked.is_empty() {
+                    w.set_status_message("Vui lòng chọn ít nhất một ứng dụng.".into());
+                    return;
                 }
-            }
-            w.set_selected_count(0);
-            w.set_show_summary(false);
-            w.set_summary_text("".into());
+                sync_app_rows(&w, &guard);
+                picked
+            };
+
             w.set_is_running(true);
             w.set_progress_percent(0.0);
 
@@ -335,20 +431,17 @@ fn main() -> Result<(), slint::PlatformError> {
                 InstallMode::Silent => "Đang chuẩn bị cài đặt...".into(),
             });
 
-            let queue: Vec<ApplicationEntry> = selected_ids
-                .iter()
-                .filter_map(|id| entries.iter().find(|e| &e.id == id).cloned())
-                .collect();
-
             let token = Arc::new(AtomicBool::new(false));
             if let Ok(mut guard) = cancel_flag.lock() {
                 *guard = token.clone();
             }
 
             logger.clear();
-            logger.log("INFO", &format!("Bắt đầu xử lý {} ứng dụng...", queue.len()));
+            logger.open_powershell_window();
+            logger.log("INFO", &format!("WinMaster v2.0.0 — Bắt đầu xử lý {} ứng dụng...", queue.len()));
 
             let weak_bg = weak.clone();
+            let states_bg = app_states.clone();
             let logger_bg = logger.clone();
 
             rt.spawn(async move {
@@ -364,84 +457,82 @@ fn main() -> Result<(), slint::PlatformError> {
                     let app_name = app.display_name.clone();
                     let pct_start = (idx as f32 / total as f32) * 100.0;
                     let init_status = if mode == InstallMode::DownloadOnly {
-                        (2, "Đang tải")
+                        (2, "Đang tải...")
                     } else {
-                        (3, "Đang cài")
+                        (3, "Đang cài...")
                     };
 
+                    {
+                        let mut guard = states_bg.lock().unwrap();
+                        if let Some(st) = guard.iter_mut().find(|s| s.entry.id == app_id) {
+                            st.status_code = init_status.0;
+                            st.status_text = init_status.1.into();
+                        }
+                    }
+
                     let w_ui = weak_bg.clone();
+                    let s_ui = states_bg.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(w) = w_ui.upgrade() {
                             w.set_progress_percent(pct_start);
-                            w.set_status_message(format!("[{}/{}] Đang xử lý {}...", idx + 1, total, app_name).into());
-                            let model = w.get_apps();
-                            for i in 0..model.row_count() {
-                                if let Some(mut row) = model.row_data(i) {
-                                    if row.id.as_str() == app_id {
-                                        row.status_code = init_status.0;
-                                        row.status_text = init_status.1.into();
-                                        model.set_row_data(i, row);
-                                        break;
-                                    }
-                                }
-                            }
+                            w.set_status_message(format!("[{}/{}] {}...", idx + 1, total, app_name).into());
+                            let guard = s_ui.lock().unwrap();
+                            sync_app_rows(&w, &guard);
                         }
                     });
 
                     let weak_prog = weak_bg.clone();
+                    let states_prog = states_bg.clone();
                     let app_id_prog = app.id.clone();
                     let on_status = move |msg: &str| {
                         let msg_own = msg.to_string();
+                        {
+                            let mut guard = states_prog.lock().unwrap();
+                            if let Some(st) = guard.iter_mut().find(|s| s.entry.id == app_id_prog) {
+                                st.status_text = msg_own.clone();
+                            }
+                        }
                         let w_ui = weak_prog.clone();
-                        let id_own = app_id_prog.clone();
+                        let s_ui = states_prog.clone();
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(w) = w_ui.upgrade() {
                                 w.set_status_message(SharedString::from(msg_own.as_str()));
-                                let model = w.get_apps();
-                                for i in 0..model.row_count() {
-                                    if let Some(mut row) = model.row_data(i) {
-                                        if row.id.as_str() == id_own {
-                                            row.status_text = SharedString::from(msg_own.as_str());
-                                            model.set_row_data(i, row);
-                                            break;
-                                        }
-                                    }
-                                }
+                                let guard = s_ui.lock().unwrap();
+                                sync_app_rows(&w, &guard);
                             }
                         });
                     };
 
                     let outcome = install_single_app(app, mode, &target_dir, &token, &logger_bg, &on_status).await;
 
+                    {
+                        let mut guard = states_bg.lock().unwrap();
+                        if let Some(st) = guard.iter_mut().find(|s| s.entry.id == outcome.app_id) {
+                            st.status_code = if outcome.success {
+                                5
+                            } else if outcome.skipped {
+                                7
+                            } else {
+                                6
+                            };
+                            st.status_text = if outcome.success {
+                                "Thành công ✓".into()
+                            } else if outcome.skipped {
+                                "Đã dừng".into()
+                            } else {
+                                format!("Lỗi: {}", outcome.message)
+                            };
+                        }
+                    }
+
                     let w_done = weak_bg.clone();
-                    let out_clone = outcome.clone();
+                    let s_done = states_bg.clone();
                     let pct_end = ((idx + 1) as f32 / total as f32) * 100.0;
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(w) = w_done.upgrade() {
                             w.set_progress_percent(pct_end);
-                            let model = w.get_apps();
-                            for i in 0..model.row_count() {
-                                if let Some(mut row) = model.row_data(i) {
-                                    if row.id.as_str() == out_clone.app_id {
-                                        row.status_code = if out_clone.success {
-                                            5
-                                        } else if out_clone.skipped {
-                                            7
-                                        } else {
-                                            6
-                                        };
-                                        row.status_text = if out_clone.success {
-                                            "Thành công ✓".into()
-                                        } else if out_clone.skipped {
-                                            "Đã dừng".into()
-                                        } else {
-                                            format!("Lỗi: {}", out_clone.message).into()
-                                        };
-                                        model.set_row_data(i, row);
-                                        break;
-                                    }
-                                }
-                            }
+                            let guard = s_done.lock().unwrap();
+                            sync_app_rows(&w, &guard);
                         }
                     });
 
@@ -449,21 +540,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
 
                 let ok_count = outcomes.iter().filter(|o| o.success).count();
-                let fail_list: Vec<&AppOutcome> = outcomes.iter().filter(|o| !o.success && !o.skipped).collect();
-                let fail_count = fail_list.len();
+                let fail_count = outcomes.iter().filter(|o| !o.success && !o.skipped).count();
 
-                let mut summary_lines = vec![format!("✓ Thành công: {ok_count} / {total}")];
-                if fail_count > 0 {
-                    summary_lines.push(format!("✗ Thất bại: {fail_count}"));
-                    for f in fail_list {
-                        summary_lines.push(format!("  • {}: {}", f.app_name, f.message));
-                    }
-                }
-                if token.load(Ordering::Relaxed) {
-                    summary_lines.push("⏹ Đã dừng hàng đợi theo yêu cầu.".into());
-                }
-
-                let summary_str = summary_lines.join("\n");
                 let final_status = if token.load(Ordering::Relaxed) {
                     format!("Đã dừng ({ok_count}/{total} hoàn thành)")
                 } else if fail_count == 0 {
@@ -472,14 +550,14 @@ fn main() -> Result<(), slint::PlatformError> {
                     format!("Hoàn thành có lỗi ({ok_count} thành công, {fail_count} lỗi)")
                 };
 
+                logger_bg.log("INFO", &format!("=== {final_status} ==="));
+
                 let w_fin = weak_bg.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = w_fin.upgrade() {
                         w.set_is_running(false);
                         w.set_progress_percent(100.0);
                         w.set_status_message(final_status.into());
-                        w.set_summary_text(summary_str.into());
-                        w.set_show_summary(true);
                     }
                 });
             });

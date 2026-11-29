@@ -17,6 +17,7 @@ use crate::models::{ApplicationEntry, InstallMode};
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub struct AppOutcome {
     pub app_id: String,
     pub app_name: String,
@@ -78,7 +79,11 @@ fn open_ms_store(product_id: &str) -> Result<(), String> {
 async fn run_winget_cmd(
     args: &[String],
     cancel: &Arc<AtomicBool>,
+    logger: &LogService,
+    on_status: &(dyn Fn(&str) + Send + Sync),
 ) -> Result<(i32, String), String> {
+    use tokio::io::AsyncReadExt;
+
     if cancel.load(Ordering::Relaxed) {
         return Err("Đã hủy bởi người dùng.".into());
     }
@@ -90,17 +95,77 @@ async fn run_winget_cmd(
     cmd.stdout(std::process::Stdio::piped());
     cmd.stderr(std::process::Stdio::piped());
 
-    let output = cmd
-        .output()
-        .await
+    let mut child = cmd
+        .spawn()
         .map_err(|e| format!("Không thể chạy winget ({winget}): {e}"))?;
 
-    let code = output.status.code().unwrap_or(-1);
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-    let combined = if stderr.trim().is_empty() { stdout } else { stderr };
+    let mut stdout = child.stdout.take();
+    let mut stderr = child.stderr.take();
 
-    Ok((code, combined))
+    let mut captured = String::new();
+    let mut buf = [0u8; 2048];
+    let mut line_buf = String::new();
+    let mut last_log = std::time::Instant::now();
+
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill().await;
+            return Err("Đã hủy bởi người dùng.".into());
+        }
+
+        if let Some(ref mut out_stream) = stdout {
+            tokio::select! {
+                read_res = out_stream.read(&mut buf) => {
+                    match read_res {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            let chunk = String::from_utf8_lossy(&buf[..n]);
+                            captured.push_str(&chunk);
+                            for ch in chunk.chars() {
+                                if ch == '\r' || ch == '\n' {
+                                    let trimmed = line_buf.trim();
+                                    if trimmed.len() > 2 && !trimmed.chars().all(|c| matches!(c, '-' | '\\' | '|' | '/' | ' ')) {
+                                        if last_log.elapsed().as_millis() >= 350 || !trimmed.contains('%') {
+                                            last_log = std::time::Instant::now();
+                                            logger.log("INFO", trimmed);
+                                            on_status(trimmed);
+                                        }
+                                    }
+                                    line_buf.clear();
+                                } else {
+                                    line_buf.push(ch);
+                                }
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+                _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {}
+            }
+        } else {
+            break;
+        }
+    }
+
+    if let Some(mut err_stream) = stderr.take() {
+        let mut err_bytes = Vec::new();
+        let _ = err_stream.read_to_end(&mut err_bytes).await;
+        if !err_bytes.is_empty() {
+            let err_str = String::from_utf8_lossy(&err_bytes).trim().to_string();
+            if !err_str.is_empty() {
+                logger.log("WARN", &err_str);
+                captured.push('\n');
+                captured.push_str(&err_str);
+            }
+        }
+    }
+
+    let status = child
+        .wait()
+        .await
+        .map_err(|e| format!("Lỗi chờ tiến trình winget: {e}"))?;
+
+    Ok((status.code().unwrap_or(-1), captured))
 }
 
 fn resolve_silent_exe_args(file_path: &Path, app: &ApplicationEntry) -> String {
@@ -165,12 +230,30 @@ async fn run_process_elevated(
         }}"
     );
 
-    let output = tokio::process::Command::new("powershell.exe")
+    let mut child = tokio::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &ps_cmd])
         .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .await
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .map_err(|e| format!("Không thể khởi chạy trình cài đặt: {e}"))?;
+
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill().await;
+            return Err("Đã hủy bởi người dùng.".into());
+        }
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => tokio::time::sleep(std::time::Duration::from_millis(200)).await,
+            Err(e) => return Err(format!("Lỗi tiến trình cài đặt: {e}")),
+        }
+    }
+
+    let output = child
+        .wait_with_output()
+        .await
+        .map_err(|e| format!("Lỗi đọc kết quả trình cài đặt: {e}"))?;
 
     let code = output.status.code().unwrap_or(-1);
     if code == -1 {
@@ -713,7 +796,7 @@ pub async fn install_single_app(
                             "--accept-source-agreements".into(),
                         ]);
 
-                        match run_winget_cmd(&args, cancel).await {
+                        match run_winget_cmd(&args, cancel, logger, on_status).await {
                             Ok((code, out)) => {
                                 cleanup_yaml_manifests(target_dir);
                                 if code == 0 {
@@ -756,13 +839,20 @@ pub async fn install_single_app(
                         "--accept-source-agreements".into(),
                     ]);
 
-                    match run_winget_cmd(&args, cancel).await {
+                    match run_winget_cmd(&args, cancel, logger, on_status).await {
                         Ok((code, _)) if is_winget_success_code(code) => {
                             let _ = verify_installed(app);
                             Ok("Đã cài đặt thành công".into())
                         }
                         Ok((code, out)) => {
-                            if is_msstore {
+                            let user_cancelled = code == 0x8A15010Cu32 as i32
+                                || code == 1602
+                                || code == 1223
+                                || out.to_lowercase().contains("cancelled");
+
+                            if user_cancelled {
+                                Err("Người dùng đã hủy cài đặt.".into())
+                            } else if is_msstore {
                                 match open_ms_store(winget_id) {
                                     Ok(()) => Ok("Đã mở Microsoft Store".into()),
                                     Err(e) => Err(e),
@@ -788,7 +878,7 @@ pub async fn install_single_app(
                                     "--accept-package-agreements".into(),
                                     "--accept-source-agreements".into(),
                                 ];
-                                match run_winget_cmd(&dl_args, cancel).await {
+                                match run_winget_cmd(&dl_args, cancel, logger, on_status).await {
                                     Ok((0, _)) => {
                                         cleanup_yaml_manifests(&tmp_dir);
                                         let mut found_file: Option<PathBuf> = None;
