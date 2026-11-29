@@ -189,6 +189,19 @@ fn apply_filter(states: &mut [AppUiState], search: &str, active_category: &str) 
     }
 }
 
+fn detect_system_dark_mode() -> bool {
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok(key) = hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize") {
+        if let Ok(val) = key.get_value::<u32, _>("AppsUseLightTheme") {
+            return val == 0;
+        }
+    }
+    true // Default to Night if unknown
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let rt = Arc::new(
         tokio::runtime::Builder::new_multi_thread()
@@ -216,6 +229,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ));
 
     let window = MainWindow::new()?;
+    window.global::<Palette>().set_dark(detect_system_dark_mode());
     let weak = window.as_weak();
 
     // Populate categories
