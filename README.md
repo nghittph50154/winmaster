@@ -1,14 +1,14 @@
 # WinMaster
 
 <div align="center">
-  <h1>🔧 WinMaster v1.1.8</h1>
-  <p><strong>Windows Utility & Software Installer</strong></p>
+  <h1>🔧 WinMaster v2.0.0</h1>
+  <p><strong>Windows Utility & Software Installer (Rust + Slint Native Edition)</strong></p>
   <p><em>TICK → RUN → DONE</em></p>
   
-  ![Version](https://img.shields.io/badge/version-1.1.8-6C63FF?style=flat-square)
-  ![Platform](https://img.shields.io/badge/platform-Windows-blue?style=flat-square)
-  ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square)
-  ![WPF](https://img.shields.io/badge/UI-WPF-0078D4?style=flat-square)
+  ![Version](https://img.shields.io/badge/version-2.0.0-6C63FF?style=flat-square)
+  ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%E2%80%94%2011-blue?style=flat-square)
+  ![Rust](https://img.shields.io/badge/Rust-Native-orange?style=flat-square)
+  ![Slint](https://img.shields.io/badge/UI-Slint-00D4AA?style=flat-square)
   ![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 </div>
 
@@ -62,15 +62,14 @@ irm bit.ly/phongvntv | iex
 
 ```
 WinMaster/
-├── src/WinMaster/
-│   ├── Models/          ← ApplicationEntry, InstallResult, LogEntry, TweakOption
-│   ├── ViewModels/      ← MainViewModel, InstallViewModel, TweaksViewModel, ...
-│   ├── Views/           ← MainWindow, InstallView, TweaksView, PlaceholderView
-│   ├── Services/        ← AppRegistryService, InstallerEngine, VerificationService, LogService
-│   ├── Installers/      ← WingetInstaller, DirectInstaller, FixedSourceInstaller
-│   ├── Infrastructure/  ← PowerShellRunner, FileSystemHelper
-│   ├── Converters/      ← WPF Value Converters
-│   └── Themes/          ← Colors.xaml, Controls.xaml
+├── ui/
+│   └── app.slint           ← Giao diện Dark Theme hiện đại (Slint)
+├── src/
+│   ├── main.rs             ← Điểm khởi chạy, gắn kết UI & Tokio runtime
+│   ├── models.rs           ← Cấu trúc dữ liệu & nạp applications.json
+│   ├── installer.rs        ← Động cơ tải/cài đặt (Winget, Direct, Archive, UAC)
+│   ├── tweaks.rs           ← Thực thi Tweaks (MAS, WinUtil, IDM Online/Offline, WinRAR)
+│   └── logger.rs           ← Nhật ký thời gian thực qua PowerShell Live Log
 │
 ├── config/
 │   └── applications.json   ← Cơ sở dữ liệu danh mục phần mềm (Single Source of Truth)
@@ -128,7 +127,17 @@ powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1
 
 ## 📝 Nhật ký thay đổi (Changelog)
 
-### [v1.1.8] — 29/11/2026 *(Phiên bản hiện tại)*
+### [v2.0.0] — 29/11/2026 *(Phiên bản hiện tại)*
+- **Viết lại toàn bộ bằng Rust + Slint (Native Edition):**
+  - Siêu nhẹ: đóng gói `WinMaster.zip` giảm từ **65.4 MB** xuống chỉ còn **~6.7 MB** (giảm ~90%), chạy độc lập trên mọi máy **Windows 10 – Windows 11** (kể cả bản LTSC/Ghost không có .NET hay WebView2).
+  - Khởi động tức thì, bộ nhớ RAM tiêu thụ cực thấp, giao diện Dark Theme bo góc mượt mà với bộ lọc danh mục & tìm kiếm tức thì.
+  - Giữ nguyên toàn bộ tính năng: 3 chế độ cài đặt (Silent / Setup / Download Only), tự động uncheck hàng đợi, nút **⏹ DỪNG**, Tweaks (MAS, WinUtil, IDM Online/Offline, Win11Debloat, WinRAR), fallback tự động khi `winget install` lỗi, xử lý UAC & tham số silent thông minh.
+- **Cập nhật WinPE → `v3.0`:**
+  - Nâng cấp mục WinPE lên phiên bản **v3.0**.
+
+---
+
+### [v1.1.8] — 29/11/2026 *(Bản sao lưu WPF tại nhánh `backup/v1.1.8-wpf` / tag `v1.1.8`)*
 - **Nâng cấp Tweaks IDM Activation (IAS):**
   - Chuyển lệnh Online sang nguồn chính thức mới nhất: `iwr -useb https://raw.githubusercontent.com/hanmaoye/IDM-Activation-Script/main/IAS.ps1 | iex`
   - Tích hợp trọn bộ script kích hoạt Offline độc lập mới nhất từ `hanmaoye/IDM-Activation-Script` (`IAS.cmd`), cho phép kích hoạt hoàn toàn ngoại tuyến không cần mạng.
@@ -219,8 +228,9 @@ powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1
 | **v1.1.5** | 3 chế độ cài đặt, PowerShell Live Log, dọn dẹp YAML, chuẩn hóa 13 ứng dụng | ✅ Hoàn thành |
 | **v1.1.6** | Chuẩn hóa vị trí cài đặt mặc định, nút xóa log Tweak, hỗ trợ gói .appinstaller | ✅ Hoàn thành |
 | **v1.1.7** | Thêm Win11Debloat vào menu Tweaks | ✅ Hoàn thành |
-| **v1.1.8** | Cập nhật Tweaks IDM Activation (Online/Offline) và bộ IAS mới | ✅ Hoàn thành |
-| **v1.2.0** | Menu WinPE: Bộ công cụ tạo USB cứu hộ, sao lưu và khôi phục Windows | 🚀 Kế hoạch |
+| **v1.1.8** | Cập nhật Tweaks IDM Activation (Online/Offline) và bộ IAS mới (Sao lưu WPF) | ✅ Hoàn thành |
+| **v2.0.0** | Đập đi xây lại toàn bộ bằng **Rust + Slint** siêu nhẹ (~6.7 MB), hỗ trợ mọi Win 10–11 | ✅ Hoàn thành |
+| **v3.0.0** | **WinPE v3.0**: Bộ công cụ tạo USB cứu hộ, sao lưu và khôi phục Windows | 🚀 Kế hoạch |
 ---
 
 ## 🛡️ Cam kết an toàn & Bảo mật

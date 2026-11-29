@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     WinMaster Remote Installer Entry Point
@@ -41,7 +41,7 @@ Write-Host "  ██║███╗██║██║██║╚██╗██
 Write-Host "  ╚███╔███╔╝██║██║ ╚████║██║ ╚═╝ ██║██║  ██║███████║   ██║   ███████╗██║  ██║" -ForegroundColor Cyan
 Write-Host "   ╚══╝╚══╝ ╚═╝╚═╝  ╚═══╝╚═╝     ╚═╝╚═╝  ╚═╝╚══════╝   ╚═╝   ╚══════╝╚═╝  ╚═╝" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "  WinMaster v1.1.8 — Windows Software Installer" -ForegroundColor White
+Write-Host "  WinMaster v2.0.0 — Windows Software Installer" -ForegroundColor White
 Write-Host "  Repository: $RepoOwner/$RepoName" -ForegroundColor DarkGray
 Write-Host ""
 

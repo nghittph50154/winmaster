@@ -1,0 +1,1078 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+
+export struct AppItem {
+    id: string,
+    name: string,
+    category: string,
+    description: string,
+    selected: bool,
+    status-code: int,   // 0=idle, 1=pending, 2=downloading, 3=installing, 4=verifying, 5=success, 6=failed, 7=skipped
+    status-text: string,
+    visible: bool,
+}
+
+export struct CategoryChip {
+    name: string,
+    count: int,
+}
+
+export struct TweakItem {
+    id: string,
+    title: string,
+    description: string,
+    command: string,
+    show-code: bool,
+    selected: bool,
+    has-toggle: bool,
+    is-online: bool,
+}
+
+component NavTab inherits Rectangle {
+    in property <string> label;
+    in property <string> badge: "";
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 44px;
+    width: badge == "" ? 96px : 124px;
+    background: transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        padding-left: 12px;
+        padding-right: 12px;
+
+        Text {
+            text: root.label;
+            font-size: 13px;
+            font-weight: root.active ? 700 : 500;
+            color: root.active ? #F0F0FF : (ta.has-hover ? #C0C0E0 : #8888AA);
+            vertical-alignment: center;
+        }
+
+        if root.badge != "" : Rectangle {
+            height: 18px;
+            width: 36px;
+            border-radius: 4px;
+            background: #212138;
+            border-width: 1px;
+            border-color: #3A3A60;
+            y: (parent.height - self.height) / 2;
+            Text {
+                text: root.badge;
+                font-size: 10px;
+                font-weight: 700;
+                color: #00D4AA;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    if root.active : Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        width: parent.width;
+        background: #6C63FF;
+    }
+}
+
+component ModePill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    background: root.active ? #6C63FF : (ta.has-hover && root.enabled ? #2A2A48 : #212138);
+    border-width: 1px;
+    border-color: root.active ? #857DFF : #2E2E50;
+    opacity: root.enabled ? 1.0 : 0.55;
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: root.active ? 700 : 500;
+            color: root.active ? #FFFFFF : #C8C8E8;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component GhostButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 34px;
+    border-radius: 6px;
+    background: ta.pressed && root.enabled ? #2A2A48 : (ta.has-hover && root.enabled ? #212138 : transparent);
+    border-width: 1px;
+    border-color: ta.has-hover && root.enabled ? #6C63FF : #2E2E50;
+    opacity: root.enabled ? 1.0 : 0.5;
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: 500;
+            color: ta.has-hover ? #F0F0FF : #A0A0C8;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "WinMaster v2.0.0";
+    icon: @image-url("../assets/icon_app.png");
+    preferred-width: 1100px;
+    preferred-height: 740px;
+    min-width: 900px;
+    min-height: 620px;
+    background: #0F0F1A;
+    default-font-family: "Segoe UI";
+
+    // Navigation & global state
+    in-out property <int> active-tab: 0; // 0=Install, 1=Tweaks, 2=WinPE
+    in property <string> app-version: "v2.0.0";
+    in property <string> winpe-version: "v3.0";
+
+    // Install tab state
+    in-out property <[AppItem]> apps: [];
+    in-out property <[CategoryChip]> categories: [];
+    in-out property <string> active-category: "Tất cả";
+    in-out property <string> search-text: "";
+    in-out property <int> install-mode: 0; // 0=Silent, 1=Interactive, 2=DownloadOnly
+    in-out property <string> custom-path: "";
+    in property <int> selected-count: 0;
+    in property <bool> is-running: false;
+    in property <float> progress-percent: 0.0;
+    in property <string> status-message: "Sẵn sàng";
+    in-out property <bool> show-summary: false;
+    in property <string> summary-text: "";
+
+    // Tweaks tab state
+    in-out property <[TweakItem]> tweaks: [];
+    in property <string> tweaks-status: "Sẵn sàng";
+    in property <bool> tweaks-running: false;
+    in property <string> copied-tweak-id: "";
+
+    // Callbacks to Rust
+    callback search-changed(string);
+    callback category-selected(string);
+    callback toggle-app(string);
+    callback select-all();
+    callback clear-selection();
+    callback browse-folder();
+    callback reset-folder();
+    callback run-install();
+    callback cancel-install();
+    callback open-ps-log();
+    callback dismiss-summary();
+
+    callback select-tweak(string);
+    callback toggle-tweak-online(string);
+    callback copy-tweak-cmd(string);
+    callback run-tweak();
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // ── Top Header + Tabs ──────────────────────────────────────────────
+        Rectangle {
+            height: 56px;
+            background: #13131F;
+
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 24px;
+                alignment: start;
+
+                // Logo + Title + Version badge
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    Image {
+                        source: @image-url("../assets/icon_app.png");
+                        width: 26px;
+                        height: 26px;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    Text {
+                        text: "WinMaster";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: #F0F0FF;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        height: 20px;
+                        width: 48px;
+                        border-radius: 5px;
+                        background: #212138;
+                        border-width: 1px;
+                        border-color: #6C63FF;
+                        y: (parent.height - self.height) / 2;
+                        Text {
+                            text: root.app-version;
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: #9A93FF;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // Tabs
+                HorizontalLayout {
+                    spacing: 8px;
+                    y: (parent.height - 44px) / 2;
+                    NavTab {
+                        label: "INSTALL";
+                        active: root.active-tab == 0;
+                        clicked => { root.active-tab = 0; }
+                    }
+                    NavTab {
+                        label: "TWEAKS";
+                        active: root.active-tab == 1;
+                        clicked => { root.active-tab = 1; }
+                    }
+                    NavTab {
+                        label: "WINPE";
+                        badge: root.winpe-version;
+                        active: root.active-tab == 2;
+                        clicked => { root.active-tab = 2; }
+                    }
+                }
+            }
+        }
+
+        // Accent gradient line
+        Rectangle {
+            height: 2px;
+            background: @linear-gradient(90deg, #6C63FF 0%, #00D4AA 100%);
+        }
+
+        // ════════════════════════════════════════════════════════════════════
+        // TAB 0: INSTALL
+        // ════════════════════════════════════════════════════════════════════
+        if root.active-tab == 0 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            // Search + Category filter bar
+            VerticalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-top: 16px;
+                padding-bottom: 10px;
+                spacing: 10px;
+
+                // Search input
+                Rectangle {
+                    height: 42px;
+                    border-radius: 10px;
+                    background: #1A1A2E;
+                    border-width: 1px;
+                    border-color: search-input.has-focus ? #6C63FF : #2E2E50;
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 10px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "🔍";
+                            font-size: 14px;
+                            vertical-alignment: center;
+                        }
+
+                        search-input := LineEdit {
+                            text <=> root.search-text;
+                            placeholder-text: "Tìm kiếm phần mềm (Chrome, Zalo, Steam, Python, Office...)";
+                            font-size: 13px;
+                            edited(val) => { root.search-changed(val); }
+                        }
+
+                        if root.search-text != "" : Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 6px;
+                            y: (parent.height - self.height) / 2;
+                            background: clear-ta.has-hover ? #2A2A48 : transparent;
+                            clear-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.search-text = "";
+                                    root.search-changed("");
+                                }
+                            }
+                            Text {
+                                text: "✕";
+                                font-size: 12px;
+                                color: #8888AA;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                // Category filter chips
+                ScrollView {
+                    height: 34px;
+                    horizontal-scrollbar-policy: as-needed;
+                    vertical-scrollbar-policy: always-off;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for cat in root.categories : Rectangle {
+                            height: 28px;
+                            border-radius: 14px;
+                            background: root.active-category == cat.name ? #6C63FF : (cat-ta.has-hover ? #2A2A48 : #1A1A2E);
+                            border-width: 1px;
+                            border-color: root.active-category == cat.name ? #857DFF : #2E2E50;
+
+                            cat-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.category-selected(cat.name); }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 5px;
+                                Text {
+                                    text: cat.name;
+                                    font-size: 12px;
+                                    font-weight: root.active-category == cat.name ? 700 : 500;
+                                    color: root.active-category == cat.name ? #FFFFFF : #B8B8D8;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: "(" + cat.count + ")";
+                                    font-size: 11px;
+                                    color: root.active-category == cat.name ? #E0DEFF : #6A6A90;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Apps Scrollable List
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: self.width - 14px;
+
+                VerticalLayout {
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
+
+                    for app in root.apps : Rectangle {
+                        if app.visible : Rectangle {
+                            height: 62px;
+                            border-radius: 10px;
+                            background: app.selected ? #212142 : (app-ta.has-hover ? #1E1E34 : #171728);
+                            border-width: 1px;
+                            border-color: app.selected ? #6C63FF : (app.status-code == 5 ? #00C896 : (app.status-code == 6 ? #FF4C6A : #262642));
+
+                            app-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-app(app.id); }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                spacing: 14px;
+
+                                // Custom Checkbox
+                                Rectangle {
+                                    width: 20px;
+                                    height: 20px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 5px;
+                                    background: app.selected ? #6C63FF : #13131F;
+                                    border-width: 1.5px;
+                                    border-color: app.selected ? #857DFF : #4A4A70;
+
+                                    if app.selected : Text {
+                                        text: "✓";
+                                        font-size: 13px;
+                                        font-weight: 800;
+                                        color: #FFFFFF;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Name + Category + Description
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 3px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+
+                                        Text {
+                                            text: app.name;
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            color: #F0F0FF;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            height: 18px;
+                                            border-radius: 4px;
+                                            background: #212138;
+                                            y: (parent.height - self.height) / 2;
+                                            HorizontalLayout {
+                                                padding-left: 7px;
+                                                padding-right: 7px;
+                                                Text {
+                                                    text: app.category;
+                                                    font-size: 10px;
+                                                    color: #8888AA;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: app.description;
+                                        font-size: 12px;
+                                        color: #8888AA;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                // Status badge
+                                if app.status-code > 0 : Rectangle {
+                                    height: 26px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 6px;
+                                    background: app.status-code == 5 ? #0B2E26 :
+                                                app.status-code == 6 ? #33141E :
+                                                app.status-code == 7 ? #2B2415 : #1D253E;
+                                    border-width: 1px;
+                                    border-color: app.status-code == 5 ? #00C896 :
+                                                  app.status-code == 6 ? #FF4C6A :
+                                                  app.status-code == 7 ? #FFB347 : #4FC3F7;
+
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        padding-right: 10px;
+                                        Text {
+                                            text: app.status-text;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            color: app.status-code == 5 ? #00E0A8 :
+                                                   app.status-code == 6 ? #FF7088 :
+                                                   app.status-code == 7 ? #FFB347 : #7AD7FF;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Progress & Summary Bar
+            if root.is-running || root.show-summary : Rectangle {
+                background: #161626;
+                border-width: 1px;
+                border-color: #262642;
+
+                VerticalLayout {
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 8px;
+
+                    if root.is-running : VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            Text {
+                                text: root.status-message;
+                                font-size: 12px;
+                                color: #7AD7FF;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: Math.round(root.progress-percent) + "%";
+                                font-size: 12px;
+                                font-weight: 700;
+                                color: #00D4AA;
+                            }
+                        }
+                        Rectangle {
+                            height: 6px;
+                            border-radius: 3px;
+                            background: #212138;
+                            Rectangle {
+                                x: 0px;
+                                height: 6px;
+                                width: parent.width * Math.clamp(root.progress-percent / 100.0, 0.0, 1.0);
+                                border-radius: 3px;
+                                background: @linear-gradient(90deg, #6C63FF 0%, #00D4AA 100%);
+                            }
+                        }
+                    }
+
+                    if root.show-summary : Rectangle {
+                        border-radius: 8px;
+                        background: #1A1A2E;
+                        border-width: 1px;
+                        border-color: #2E2E50;
+
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 12px;
+                            Text {
+                                text: root.summary-text;
+                                font-size: 12px;
+                                color: #E0E0FF;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                            GhostButton {
+                                label: "Đóng";
+                                clicked => { root.dismiss-summary(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom Action Bar
+            Rectangle {
+                background: #13131F;
+                border-width: 1px;
+                border-color: #20203A;
+
+                VerticalLayout {
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    padding-top: 12px;
+                    padding-bottom: 14px;
+                    spacing: 10px;
+
+                    // Row 1: Install Mode + Target Path
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ModePill {
+                                label: "⚡ Cài tự động";
+                                active: root.install-mode == 0;
+                                enabled: !root.is-running;
+                                clicked => { root.install-mode = 0; }
+                            }
+                            ModePill {
+                                label: "🖥 Hiện Setup";
+                                active: root.install-mode == 1;
+                                enabled: !root.is-running;
+                                clicked => { root.install-mode = 1; }
+                            }
+                            ModePill {
+                                label: "💾 Chỉ tải file";
+                                active: root.install-mode == 2;
+                                enabled: !root.is-running;
+                                clicked => { root.install-mode = 2; }
+                            }
+                        }
+
+                        // Target directory bar
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 32px;
+                            border-radius: 6px;
+                            background: #1A1A2E;
+                            border-width: 1px;
+                            border-color: #2E2E50;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 6px;
+                                spacing: 6px;
+
+                                Text {
+                                    text: "📂";
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: root.custom-path;
+                                    font-size: 11px;
+                                    color: #A0A0C8;
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+
+                        GhostButton {
+                            label: "Chọn thư mục";
+                            enabled: !root.is-running;
+                            clicked => { root.browse-folder(); }
+                        }
+                        GhostButton {
+                            label: "Mặc định";
+                            enabled: !root.is-running;
+                            clicked => { root.reset-folder(); }
+                        }
+                    }
+
+                    // Row 2: Select All / Clear / Log + Count + Run / Stop
+                    HorizontalLayout {
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            GhostButton {
+                                label: "Select All";
+                                enabled: !root.is-running;
+                                clicked => { root.select-all(); }
+                            }
+                            GhostButton {
+                                label: "Clear";
+                                enabled: !root.is-running;
+                                clicked => { root.clear-selection(); }
+                            }
+                            GhostButton {
+                                label: "💻 PowerShell Log";
+                                clicked => { root.open-ps-log(); }
+                            }
+                        }
+
+                        Text {
+                            text: root.selected-count > 0
+                                ? "Đã chọn: " + root.selected-count + " ứng dụng"
+                                : root.status-message;
+                            font-size: 13px;
+                            color: root.selected-count > 0 ? #00D4AA : #8888AA;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+
+                        if root.is-running : Rectangle {
+                            height: 38px;
+                            width: 150px;
+                            border-radius: 8px;
+                            background: stop-ta.pressed ? #B91C1C : (stop-ta.has-hover ? #DC2626 : #EF4444);
+                            stop-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.cancel-install(); }
+                            }
+                            Text {
+                                text: "⏹  DỪNG";
+                                font-size: 13px;
+                                font-weight: 700;
+                                color: #FFFFFF;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if !root.is-running : Rectangle {
+                            height: 38px;
+                            width: 190px;
+                            border-radius: 8px;
+                            background: root.selected-count == 0 ? #212138 :
+                                        (run-ta.pressed ? #5248E5 : (run-ta.has-hover ? #7D75FF : #6C63FF));
+                            border-width: 1px;
+                            border-color: root.selected-count == 0 ? #2E2E50 : #8E87FF;
+                            opacity: root.selected-count == 0 ? 0.65 : 1.0;
+
+                            run-ta := TouchArea {
+                                enabled: root.selected-count > 0;
+                                mouse-cursor: root.selected-count > 0 ? pointer : default;
+                                clicked => { root.run-install(); }
+                            }
+                            Text {
+                                text: root.install-mode == 2 ? "💾  TẢI FILE" :
+                                      root.install-mode == 1 ? "🖥  CHẠY SETUP" : "▶  CÀI TỰ ĐỘNG";
+                                font-size: 13px;
+                                font-weight: 700;
+                                color: root.selected-count == 0 ? #6A6A90 : #FFFFFF;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════════════
+        // TAB 1: TWEAKS
+        // ════════════════════════════════════════════════════════════════════
+        if root.active-tab == 1 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            VerticalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-top: 20px;
+                padding-bottom: 12px;
+                spacing: 4px;
+
+                Text {
+                    text: "⚙  TWEAKS & ACTIVATION";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: #F0F0FF;
+                }
+                Text {
+                    text: "Chọn công cụ hoặc script tối ưu hệ thống và bấm RUN để thực thi tự động với quyền Administrator.";
+                    font-size: 12px;
+                    color: #8888AA;
+                }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: self.width - 14px;
+
+                VerticalLayout {
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    padding-bottom: 16px;
+                    spacing: 12px;
+
+                    for tw in root.tweaks : Rectangle {
+                        border-radius: 10px;
+                        background: tw.selected ? #1E1E3A : (tw-ta.has-hover ? #1A1A30 : #151526);
+                        border-width: 1.5px;
+                        border-color: tw.selected ? #6C63FF : #262642;
+
+                        tw-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-tweak(tw.id); }
+                        }
+
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                spacing: 12px;
+
+                                // Radio indicator
+                                Rectangle {
+                                    width: 20px;
+                                    height: 20px;
+                                    y: 2px;
+                                    border-radius: 10px;
+                                    border-width: 2px;
+                                    border-color: tw.selected ? #6C63FF : #4A4A70;
+                                    background: transparent;
+
+                                    if tw.selected : Rectangle {
+                                        width: 10px;
+                                        height: 10px;
+                                        x: 5px;
+                                        y: 5px;
+                                        border-radius: 5px;
+                                        background: #6C63FF;
+                                    }
+                                }
+
+                                // Title + Description
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 3px;
+                                    Text {
+                                        text: tw.title;
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        color: #F0F0FF;
+                                    }
+                                    Text {
+                                        text: tw.description;
+                                        font-size: 12px;
+                                        color: #8888AA;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                // Online / Offline Toggle Switch (for IDM)
+                                if tw.has-toggle : HorizontalLayout {
+                                    spacing: 8px;
+                                    y: 2px;
+
+                                    Text {
+                                        text: tw.is-online ? "ONLINE" : "OFFLINE";
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        color: tw.is-online ? #00D4AA : #8888AA;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Rectangle {
+                                        width: 56px;
+                                        height: 26px;
+                                        border-radius: 13px;
+                                        background: tw.is-online ? #00C896 : #323254;
+                                        border-width: 1px;
+                                        border-color: tw.is-online ? #00E0A8 : #4A4A70;
+
+                                        tog-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.toggle-tweak-online(tw.id); }
+                                        }
+
+                                        Text {
+                                            text: tw.is-online ? "ON" : "OFF";
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            color: #FFFFFF;
+                                            x: tw.is-online ? 9px : 28px;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            width: 20px;
+                                            height: 20px;
+                                            border-radius: 10px;
+                                            background: #FFFFFF;
+                                            x: tw.is-online ? 33px : 3px;
+                                            y: 3px;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Code box
+                            if tw.show-code : Rectangle {
+                                height: 38px;
+                                border-radius: 6px;
+                                background: #0D0D18;
+                                border-width: 1px;
+                                border-color: #24243E;
+
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 8px;
+                                    spacing: 10px;
+
+                                    Text {
+                                        text: tw.command;
+                                        font-family: "Consolas";
+                                        font-size: 12px;
+                                        color: #00D4AA;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+
+                                    Rectangle {
+                                        height: 26px;
+                                        width: 72px;
+                                        y: (parent.height - self.height) / 2;
+                                        border-radius: 5px;
+                                        background: copy-ta.has-hover ? #2A2A48 : #212138;
+                                        border-width: 1px;
+                                        border-color: #2E2E50;
+
+                                        copy-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.copy-tweak-cmd(tw.id); }
+                                        }
+                                        Text {
+                                            text: root.copied-tweak-id == tw.id ? "✓ Copied" : "📋 Copy";
+                                            font-size: 11px;
+                                            color: root.copied-tweak-id == tw.id ? #00D4AA : #D0D0F0;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom bar
+            Rectangle {
+                height: 60px;
+                background: #13131F;
+                border-width: 1px;
+                border-color: #20203A;
+
+                HorizontalLayout {
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    spacing: 12px;
+
+                    Text {
+                        text: "🛡  " + root.tweaks-status + " • Thực thi tự động qua PowerShell / CMD với quyền Administrator";
+                        font-size: 12px;
+                        color: #8888AA;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    GhostButton {
+                        label: "💻 PowerShell Log";
+                        clicked => { root.open-ps-log(); }
+                    }
+
+                    Rectangle {
+                        height: 36px;
+                        width: 130px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 8px;
+                        background: root.tweaks-running ? #212138 :
+                                    (tw-run-ta.pressed ? #5248E5 : (tw-run-ta.has-hover ? #7D75FF : #6C63FF));
+                        border-width: 1px;
+                        border-color: #8E87FF;
+
+                        tw-run-ta := TouchArea {
+                            enabled: !root.tweaks-running;
+                            mouse-cursor: !root.tweaks-running ? pointer : default;
+                            clicked => { root.run-tweak(); }
+                        }
+                        Text {
+                            text: root.tweaks-running ? "Đang chạy..." : "▶  RUN";
+                            font-size: 13px;
+                            font-weight: 700;
+                            color: #FFFFFF;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════════════
+        // TAB 2: WINPE v3.0
+        // ════════════════════════════════════════════════════════════════════
+        if root.active-tab == 2 : Rectangle {
+            vertical-stretch: 1;
+            background: #0F0F1A;
+
+            Rectangle {
+                width: 540px;
+                height: 290px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: 16px;
+                background: #161628;
+                border-width: 1px;
+                border-color: #2E2E50;
+
+                VerticalLayout {
+                    padding: 32px;
+                    spacing: 14px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        Text {
+                            text: "🛟  WinPE";
+                            font-size: 26px;
+                            font-weight: 700;
+                            color: #F0F0FF;
+                        }
+                        Rectangle {
+                            height: 26px;
+                            width: 54px;
+                            y: 4px;
+                            border-radius: 6px;
+                            background: #212138;
+                            border-width: 1px;
+                            border-color: #00D4AA;
+                            Text {
+                                text: root.winpe-version;
+                                font-size: 12px;
+                                font-weight: 700;
+                                color: #00D4AA;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "Tạo USB Boot WinPE v3.0 cứu hộ máy tính chuyên nghiệp, tích hợp bộ công cụ phân vùng ổ đĩa, sao lưu / phục hồi hệ thống, kiểm tra phần cứng và nạp driver cứu hộ tự động.";
+                        font-size: 13px;
+                        color: #A0A0C8;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle {
+                        height: 36px;
+                        width: 240px;
+                        x: (parent.width - self.width) / 2;
+                        border-radius: 8px;
+                        background: #212138;
+                        border-width: 1px;
+                        border-color: #6C63FF;
+                        Text {
+                            text: "🚀 Sẵn sàng ra mắt trong WinPE v3.0";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: #9A93FF;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
