@@ -47,7 +47,8 @@ impl LogService {
         let pid = std::process::id();
         let path_str = self.log_path.to_string_lossy().replace('\'', "''");
         let ps_script = format!(
-            "$Host.UI.RawUI.WindowTitle = 'WinMaster v2.0.0 — Live Activity Log'; \
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+             $Host.UI.RawUI.WindowTitle = 'WinMaster v2.0.0 — Live Activity Log'; \
              Write-Host '=== WinMaster Live Log ===' -ForegroundColor Cyan; \
              $p = '{path_str}'; \
              $pos = 0; \
