@@ -51,7 +51,7 @@ irm bit.ly/phongvntv | iex
   - Kích hoạt và cập nhật bản quyền Internet Download Manager (IDM) qua **IAS (IDM Activation Script)** với công tắc chuyển đổi linh hoạt chế độ **Online / Offline**.
   - Tối ưu hóa & gỡ bỏ bloatware Windows 11 với **Win11Debloat**.
   - Tự động kích hoạt bản quyền WinRAR chỉ với 1 cú click.
-- **Giao diện Dark Theme cao cấp**: Tràn viền, bo góc hiện đại, tối ưu không gian hiển thị, hiệu ứng chuyển động mượt mà.
+- **Giao diện Light / Night linh hoạt**: Mặc định tự động đồng bộ theo giao diện sáng/tối của Windows, hỗ trợ công tắc gạt chuyển đổi tức thì giữa chế độ **Light** và **Night** với bo góc hiện đại, tối ưu không gian hiển thị.
 - **Tìm kiếm & Bộ lọc tức thì**: Tìm nhanh ứng dụng theo tên, mô tả hoặc tag.
 - **Cài đặt tuần tự (Sequential Installation)**: Tiến trình chạy lần lượt an toàn, nếu một ứng dụng gặp sự cố sẽ không làm gián đoạn các ứng dụng còn lại.
 - **Hỗ trợ định dạng gói ứng dụng hiện đại**: Hỗ trợ `.exe`, `.msi`, `.zip`, `.appinstaller`, `.msixbundle`.
@@ -135,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1
 ### [v2.0.0] — 30/11/2026 *(Phiên bản hiện tại)*
 - **Viết lại toàn bộ bằng Rust + Slint (Native Edition):**
   - **Siêu nhẹ & chạy mọi Windows 10 – 11:** Đóng gói `WinMaster.zip` giảm từ **65.4 MB** xuống chỉ còn **~10.4 MB** (đã bao gồm trọn bộ icon 60+ ứng dụng), chạy độc lập hoàn toàn mà không cần .NET hay WebView2 (hỗ trợ cả bản LTSC/Ghost).
-  - **Giao diện trực quan chuẩn WinMaster:** Lưới thẻ hình chữ nhật đứng kèm icon & tên căn giữa tách riêng theo từng **Category**, thanh tìm kiếm Dark Theme với icon vector SVG, thanh lọc Category cuộn ngang mượt bằng con lăn chuột.
+  - **Giao diện trực quan & Light / Night:** Lưới thẻ hình chữ nhật đứng kèm icon & tên căn giữa tách riêng theo từng **Category**, thanh tìm kiếm với icon vector SVG, thanh lọc Category cuộn ngang mượt bằng con lăn chuột, và công tắc gạt chuyển đổi **LIGHT / NIGHT** (tự động nhận diện theo giao diện Windows lúc khởi động).
   - **Hiệu năng & trải nghiệm thực thi:** Stream log `winget` trực tiếp từng giây sang cửa sổ **PowerShell Live Log**, nút **■ DỪNG** ngắt ngay tiến trình đang chạy và không tự cài lại khi người dùng bấm Hủy, 3 chế độ cài đặt (Cài tự động / Hiện Setup / Chỉ tải file) với icon SVG sắc nét, tự động bỏ chọn hàng đợi, fallback tự động khi `winget install` lỗi, xử lý UAC & tham số silent thông minh.
   - **Tweaks đầy đủ:** MAS (Windows/Office), WinUtil, IDM Activation (IAS với công tắc **ONLINE / OFFLINE**), Win11Debloat và WinRAR.
 - **Cập nhật WinPE → `v3.0`:**
