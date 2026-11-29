@@ -44,6 +44,38 @@ export struct TweakItem {
     is-online: bool,
 }
 
+export global Palette {
+    in-out property <bool> dark: true;
+
+    out property <color> bg-deep: dark ? #0F0F1A : #F3F5FA;
+    out property <color> bg-bar: dark ? #13131F : #FFFFFF;
+    out property <color> surface: dark ? #17172A : #FFFFFF;
+    out property <color> surface-hover: dark ? #1E1E36 : #EEF1FA;
+    out property <color> surface-selected: dark ? #212144 : #EAE8FF;
+    out property <color> surface-elevated: dark ? #212138 : #E9ECF5;
+    out property <color> surface-high: dark ? #2A2A48 : #DDE2F0;
+    out property <color> surface-input: dark ? #161628 : #FFFFFF;
+    out property <color> surface-input-focus: dark ? #1C1C34 : #FFFFFF;
+    out property <color> surface-code: dark ? #0D0D18 : #F1F3F9;
+
+    out property <color> border: dark ? #2E2E50 : #D4D8E8;
+    out property <color> border-subtle: dark ? #20203A : #E2E5F0;
+    out property <color> border-card: dark ? #252540 : #DCE0EE;
+    out property <color> icon-box: dark ? #121222 : #F2F4FA;
+
+    out property <color> text-primary: dark ? #F0F0FF : #16162A;
+    out property <color> text-secondary: dark ? #8888AA : #585878;
+    out property <color> text-muted: dark ? #686890 : #7A7A9A;
+    out property <color> text-chip: dark ? #B8B8D8 : #3A3A5A;
+    out property <color> text-code: dark ? #00D4AA : #008A6E;
+    out property <color> badge-accent-text: dark ? #9A93FF : #584CE8;
+    out property <color> badge-teal-text: dark ? #00D4AA : #008A6E;
+    out property <color> status-info: dark ? #7AD7FF : #0284C7;
+    out property <color> status-ok: dark ? #00E0A8 : #059669;
+    out property <color> status-err: dark ? #FF7088 : #DC2626;
+    out property <color> status-warn: dark ? #FFB347 : #D97706;
+}
+
 component NavTab inherits Rectangle {
     in property <string> label;
     in property <string> badge: "";
@@ -69,7 +101,7 @@ component NavTab inherits Rectangle {
             text: root.label;
             font-size: 13px;
             font-weight: root.active ? 700 : 500;
-            color: root.active ? #F0F0FF : (ta.has-hover ? #C0C0E0 : #8888AA);
+            color: root.active ? Palette.text-primary : (ta.has-hover ? Palette.text-chip : Palette.text-secondary);
             vertical-alignment: center;
         }
 
@@ -77,15 +109,15 @@ component NavTab inherits Rectangle {
             height: 18px;
             width: 36px;
             border-radius: 4px;
-            background: #212138;
+            background: Palette.surface-elevated;
             border-width: 1px;
-            border-color: #3A3A60;
+            border-color: Palette.border;
             y: (parent.height - self.height) / 2;
             Text {
                 text: root.badge;
                 font-size: 10px;
                 font-weight: 700;
-                color: #00D4AA;
+                color: Palette.badge-teal-text;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -110,9 +142,9 @@ component ModePill inherits Rectangle {
     height: 32px;
     horizontal-stretch: 0;
     border-radius: 6px;
-    background: root.active ? #6C63FF : (ta.has-hover && root.enabled ? #2A2A48 : #212138);
+    background: root.active ? #6C63FF : (ta.has-hover && root.enabled ? Palette.surface-high : Palette.surface-elevated);
     border-width: 1px;
-    border-color: root.active ? #857DFF : #2E2E50;
+    border-color: root.active ? #857DFF : Palette.border;
     opacity: root.enabled ? 1.0 : 0.55;
 
     ta := TouchArea {
@@ -134,7 +166,7 @@ component ModePill inherits Rectangle {
             Path {
                 width: 12px;
                 height: 12px;
-                stroke: root.active ? #FFFFFF : #C8C8E8;
+                stroke: root.active ? #FFFFFF : Palette.text-chip;
                 stroke-width: 1.8px;
                 fill: transparent;
                 viewbox-x: 0;
@@ -149,7 +181,7 @@ component ModePill inherits Rectangle {
             text: root.label;
             font-size: 12px;
             font-weight: root.active ? 700 : 500;
-            color: root.active ? #FFFFFF : #C8C8E8;
+            color: root.active ? #FFFFFF : Palette.text-chip;
             vertical-alignment: center;
         }
     }
@@ -162,9 +194,9 @@ component GhostButton inherits Rectangle {
 
     height: 34px;
     border-radius: 6px;
-    background: ta.pressed && root.enabled ? #2A2A48 : (ta.has-hover && root.enabled ? #212138 : transparent);
+    background: ta.pressed && root.enabled ? Palette.surface-high : (ta.has-hover && root.enabled ? Palette.surface-elevated : transparent);
     border-width: 1px;
-    border-color: ta.has-hover && root.enabled ? #6C63FF : #2E2E50;
+    border-color: ta.has-hover && root.enabled ? #6C63FF : Palette.border;
     opacity: root.enabled ? 1.0 : 0.5;
 
     ta := TouchArea {
@@ -181,7 +213,7 @@ component GhostButton inherits Rectangle {
             text: root.label;
             font-size: 12px;
             font-weight: 500;
-            color: ta.has-hover ? #F0F0FF : #A0A0C8;
+            color: ta.has-hover ? Palette.text-primary : Palette.text-secondary;
             vertical-alignment: center;
         }
     }
@@ -194,12 +226,12 @@ component AppCard inherits Rectangle {
     width: 152px;
     height: 166px;
     border-radius: 12px;
-    background: app.selected ? #212144 : (card-ta.has-hover ? #1E1E36 : #17172A);
+    background: app.selected ? Palette.surface-selected : (card-ta.has-hover ? Palette.surface-hover : Palette.surface);
     border-width: app.selected ? 1.5px : 1px;
     border-color: app.selected ? #6C63FF :
                   (app.status-code == 5 ? #00C896 :
                   (app.status-code == 6 ? #FF4C6A :
-                  (card-ta.has-hover ? #36365A : #252540)));
+                  (card-ta.has-hover ? #6C63FF : Palette.border-card)));
 
     card-ta := TouchArea {
         mouse-cursor: pointer;
@@ -213,9 +245,9 @@ component AppCard inherits Rectangle {
         width: 18px;
         height: 18px;
         border-radius: 5px;
-        background: app.selected ? #6C63FF : #121220;
+        background: app.selected ? #6C63FF : Palette.icon-box;
         border-width: 1.5px;
-        border-color: app.selected ? #857DFF : #4A4A70;
+        border-color: app.selected ? #857DFF : Palette.border;
 
         if app.selected : Text {
             width: parent.width;
@@ -244,9 +276,9 @@ component AppCard inherits Rectangle {
             height: 52px;
             x: (parent.width - self.width) / 2;
             border-radius: 12px;
-            background: #121222;
+            background: Palette.icon-box;
             border-width: 1px;
-            border-color: #262642;
+            border-color: Palette.border-subtle;
 
             Image {
                 source: app.icon;
@@ -263,7 +295,7 @@ component AppCard inherits Rectangle {
             text: app.name;
             font-size: 13px;
             font-weight: 600;
-            color: #F0F0FF;
+            color: Palette.text-primary;
             horizontal-alignment: center;
             wrap: word-wrap;
             overflow: elide;
@@ -274,10 +306,10 @@ component AppCard inherits Rectangle {
             text: app.status-code > 0 ? app.status-text : app.category;
             font-size: 10px;
             font-weight: app.status-code > 0 ? 600 : 400;
-            color: app.status-code == 5 ? #00E0A8 :
-                   app.status-code == 6 ? #FF7088 :
-                   app.status-code == 7 ? #FFB347 :
-                   app.status-code > 0 ? #7AD7FF : #6A6A90;
+            color: app.status-code == 5 ? Palette.status-ok :
+                   app.status-code == 6 ? Palette.status-err :
+                   app.status-code == 7 ? Palette.status-warn :
+                   app.status-code > 0 ? Palette.status-info : Palette.text-muted;
             horizontal-alignment: center;
             overflow: elide;
         }
@@ -291,7 +323,7 @@ export component MainWindow inherits Window {
     preferred-height: 740px;
     min-width: 900px;
     min-height: 620px;
-    background: #0F0F1A;
+    background: Palette.bg-deep;
     default-font-family: "Segoe UI";
 
     // Navigation & global state
@@ -338,21 +370,20 @@ export component MainWindow inherits Window {
     VerticalLayout {
         spacing: 0px;
 
-        // ── Top Header + Tabs ──────────────────────────────────────────────
+        // ── Top Header + Tabs + Light/Night Switch ─────────────────────────
         Rectangle {
             height: 56px;
-            background: #13131F;
+            background: Palette.bg-bar;
 
             HorizontalLayout {
                 padding-left: 20px;
                 padding-right: 20px;
                 spacing: 24px;
-                alignment: start;
 
                 // Logo + Title + Version badge
                 HorizontalLayout {
                     spacing: 10px;
-                    alignment: start;
+                    horizontal-stretch: 0;
 
                     Image {
                         source: @image-url("../assets/icon_app.png");
@@ -365,7 +396,7 @@ export component MainWindow inherits Window {
                         text: "WinMaster";
                         font-size: 16px;
                         font-weight: 700;
-                        color: #F0F0FF;
+                        color: Palette.text-primary;
                         vertical-alignment: center;
                     }
 
@@ -373,7 +404,7 @@ export component MainWindow inherits Window {
                         height: 20px;
                         width: 48px;
                         border-radius: 5px;
-                        background: #212138;
+                        background: Palette.surface-elevated;
                         border-width: 1px;
                         border-color: #6C63FF;
                         y: (parent.height - self.height) / 2;
@@ -381,7 +412,7 @@ export component MainWindow inherits Window {
                             text: root.app-version;
                             font-size: 11px;
                             font-weight: 700;
-                            color: #9A93FF;
+                            color: Palette.badge-accent-text;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
@@ -392,6 +423,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     height: 44px;
+                    horizontal-stretch: 0;
                     y: (parent.height - 44px) / 2;
                     NavTab {
                         label: "INSTALL";
@@ -408,6 +440,68 @@ export component MainWindow inherits Window {
                         badge: root.winpe-version;
                         active: root.active-tab == 2;
                         clicked => { root.active-tab = 2; }
+                    }
+                }
+
+                // Spacer
+                Rectangle { horizontal-stretch: 1; }
+
+                // Light / Night Toggle Button
+                HorizontalLayout {
+                    spacing: 8px;
+                    height: 28px;
+                    horizontal-stretch: 0;
+                    y: (parent.height - self.height) / 2;
+
+                    Text {
+                        text: Palette.dark ? "NIGHT" : "LIGHT";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: Palette.dark ? #9A93FF : #D97706;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        width: 54px;
+                        height: 26px;
+                        y: 1px;
+                        border-radius: 13px;
+                        background: Palette.dark ? #2B2B4B : #F59E0B;
+                        border-width: 1px;
+                        border-color: Palette.dark ? #6C63FF : #D97706;
+
+                        theme-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { Palette.dark = !Palette.dark; }
+                        }
+
+                        // Moon (when Night) / Sun (when Light)
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 10px;
+                            background: #FFFFFF;
+                            x: Palette.dark ? 31px : 3px;
+                            y: 3px;
+                        }
+
+                        // Crisp SVG Moon (Night) / Sun (Light) inside toggle track
+                        Path {
+                            width: 12px;
+                            height: 12px;
+                            x: Palette.dark ? 9px : 33px;
+                            y: 7px;
+                            stroke: #FFFFFF;
+                            stroke-width: 2px;
+                            fill: transparent;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            commands: Palette.dark
+                                ? "M 21 12.79 A 9 9 0 1 1 11.21 3 A 7 7 0 0 0 21 12.79 Z"
+                                : "M 12 17 A 5 5 0 1 0 12 7 A 5 5 0 1 0 12 17 Z M 12 1 L 12 3 M 12 21 L 12 23 M 4.22 4.22 L 5.64 5.64 M 18.36 18.36 L 19.78 19.78 M 1 12 L 3 12 M 21 12 L 23 12 M 4.22 19.78 L 5.64 18.36 M 18.36 5.64 L 19.78 4.22";
+                        }
                     }
                 }
             }
@@ -434,13 +528,13 @@ export component MainWindow inherits Window {
                 padding-bottom: 10px;
                 spacing: 10px;
 
-                // Search input (Premium Dark Bar with Vector Icon & Focus Glow)
+                // Search input (Adaptive Light/Night Bar with Vector Icon & Focus Glow)
                 Rectangle {
                     height: 46px;
                     border-radius: 12px;
-                    background: search-input.has-focus ? #1C1C34 : (search-box-ta.has-hover ? #191930 : #161628);
+                    background: search-input.has-focus ? Palette.surface-input-focus : (search-box-ta.has-hover ? Palette.surface-hover : Palette.surface-input);
                     border-width: search-input.has-focus ? 1.5px : 1px;
-                    border-color: search-input.has-focus ? #6C63FF : (search-box-ta.has-hover ? #3A3A60 : #262642);
+                    border-color: search-input.has-focus ? #6C63FF : (search-box-ta.has-hover ? #6C63FF : Palette.border);
 
                     search-box-ta := TouchArea {
                         mouse-cursor: text;
@@ -462,7 +556,7 @@ export component MainWindow inherits Window {
                                 height: 16px;
                                 x: 1px;
                                 y: 1px;
-                                stroke: search-input.has-focus ? #9A93FF : #7878A0;
+                                stroke: search-input.has-focus ? #6C63FF : Palette.text-secondary;
                                 stroke-width: 1.8px;
                                 fill: transparent;
                                 viewbox-x: 0;
@@ -483,7 +577,7 @@ export component MainWindow inherits Window {
                                 height: parent.height;
                                 text: "Tìm kiếm phần mềm (Chrome, Zalo, Steam, Python, Office...)";
                                 font-size: 13px;
-                                color: #686890;
+                                color: Palette.text-muted;
                                 vertical-alignment: center;
                                 x: 0px;
                             }
@@ -492,7 +586,7 @@ export component MainWindow inherits Window {
                                 width: parent.width;
                                 height: parent.height;
                                 font-size: 13px;
-                                color: #F0F0FF;
+                                color: Palette.text-primary;
                                 selection-background-color: #6C63FF;
                                 selection-foreground-color: #FFFFFF;
                                 vertical-alignment: center;
@@ -506,9 +600,9 @@ export component MainWindow inherits Window {
                             height: 24px;
                             y: (parent.height - self.height) / 2;
                             border-radius: 6px;
-                            background: #202038;
+                            background: Palette.surface-elevated;
                             border-width: 1px;
-                            border-color: #2C2C4E;
+                            border-color: Palette.border;
                             HorizontalLayout {
                                 padding-left: 9px;
                                 padding-right: 9px;
@@ -516,7 +610,7 @@ export component MainWindow inherits Window {
                                     text: root.total-apps-count + " ứng dụng";
                                     font-size: 11px;
                                     font-weight: 600;
-                                    color: #7878A0;
+                                    color: Palette.text-secondary;
                                     vertical-alignment: center;
                                 }
                             }
@@ -527,9 +621,9 @@ export component MainWindow inherits Window {
                             height: 26px;
                             border-radius: 13px;
                             y: (parent.height - self.height) / 2;
-                            background: clear-ta.has-hover ? #2E2E52 : #22223C;
+                            background: clear-ta.has-hover ? Palette.surface-high : Palette.surface-elevated;
                             border-width: 1px;
-                            border-color: clear-ta.has-hover ? #4A4A78 : #2E2E50;
+                            border-color: clear-ta.has-hover ? #6C63FF : Palette.border;
                             clear-ta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
@@ -544,7 +638,7 @@ export component MainWindow inherits Window {
                                 text: "✕";
                                 font-size: 11px;
                                 font-weight: 700;
-                                color: clear-ta.has-hover ? #FFFFFF : #9A9AC0;
+                                color: clear-ta.has-hover ? Palette.text-primary : Palette.text-secondary;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
@@ -580,9 +674,9 @@ export component MainWindow inherits Window {
                                 height: 28px;
                                 y: 2px;
                                 border-radius: 14px;
-                                background: root.active-category == cat.name ? #6C63FF : (cat-ta.has-hover ? #2A2A48 : #1A1A2E);
+                                background: root.active-category == cat.name ? #6C63FF : (cat-ta.has-hover ? Palette.surface-high : Palette.surface);
                                 border-width: 1px;
-                                border-color: root.active-category == cat.name ? #857DFF : #2E2E50;
+                                border-color: root.active-category == cat.name ? #857DFF : Palette.border;
 
                                 cat-ta := TouchArea {
                                     mouse-cursor: pointer;
@@ -597,13 +691,13 @@ export component MainWindow inherits Window {
                                         text: cat.name;
                                         font-size: 12px;
                                         font-weight: root.active-category == cat.name ? 700 : 500;
-                                        color: root.active-category == cat.name ? #FFFFFF : #B8B8D8;
+                                        color: root.active-category == cat.name ? #FFFFFF : Palette.text-chip;
                                         vertical-alignment: center;
                                     }
                                     Text {
                                         text: "(" + cat.count + ")";
                                         font-size: 11px;
-                                        color: root.active-category == cat.name ? #E0DEFF : #6A6A90;
+                                        color: root.active-category == cat.name ? #E0DEFF : Palette.text-muted;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -644,7 +738,7 @@ export component MainWindow inherits Window {
                                     text: row.header-title;
                                     font-size: 14px;
                                     font-weight: 700;
-                                    color: #F0F0FF;
+                                    color: Palette.text-primary;
                                     vertical-alignment: center;
                                 }
                             }
@@ -685,9 +779,9 @@ export component MainWindow inherits Window {
 
             // Bottom Action Bar
             Rectangle {
-                background: #13131F;
+                background: Palette.bg-bar;
                 border-width: 1px;
-                border-color: #20203A;
+                border-color: Palette.border-subtle;
 
                 VerticalLayout {
                     padding-left: 24px;
@@ -731,9 +825,9 @@ export component MainWindow inherits Window {
                             horizontal-stretch: 1;
                             height: 32px;
                             border-radius: 6px;
-                            background: #1A1A2E;
+                            background: Palette.surface-input;
                             border-width: 1px;
-                            border-color: #2E2E50;
+                            border-color: Palette.border;
 
                             HorizontalLayout {
                                 padding-left: 10px;
@@ -748,7 +842,7 @@ export component MainWindow inherits Window {
                                 Text {
                                     text: root.custom-path;
                                     font-size: 11px;
-                                    color: #A0A0C8;
+                                    color: Palette.text-secondary;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
                                     overflow: elide;
@@ -795,7 +889,7 @@ export component MainWindow inherits Window {
                                 ? "Đã chọn: " + root.selected-count + " ứng dụng"
                                 : root.status-message;
                             font-size: 13px;
-                            color: root.selected-count > 0 ? #00D4AA : #8888AA;
+                            color: root.selected-count > 0 ? Palette.badge-teal-text : Palette.text-secondary;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                             horizontal-stretch: 1;
@@ -898,14 +992,14 @@ export component MainWindow inherits Window {
                         text: "TWEAKS & ACTIVATION";
                         font-size: 18px;
                         font-weight: 700;
-                        color: #F0F0FF;
+                        color: Palette.text-primary;
                         vertical-alignment: center;
                     }
                 }
                 Text {
                     text: "Chọn công cụ hoặc script tối ưu hệ thống và bấm RUN để thực thi tự động với quyền Administrator.";
                     font-size: 12px;
-                    color: #8888AA;
+                    color: Palette.text-secondary;
                 }
             }
 
@@ -921,9 +1015,9 @@ export component MainWindow inherits Window {
 
                     for tw in root.tweaks : Rectangle {
                         border-radius: 10px;
-                        background: tw.selected ? #1E1E3A : (tw-ta.has-hover ? #1A1A30 : #151526);
+                        background: tw.selected ? Palette.surface-selected : (tw-ta.has-hover ? Palette.surface-hover : Palette.surface);
                         border-width: 1.5px;
-                        border-color: tw.selected ? #6C63FF : #262642;
+                        border-color: tw.selected ? #6C63FF : Palette.border-card;
 
                         tw-ta := TouchArea {
                             mouse-cursor: pointer;
@@ -944,7 +1038,7 @@ export component MainWindow inherits Window {
                                     y: 2px;
                                     border-radius: 10px;
                                     border-width: 2px;
-                                    border-color: tw.selected ? #6C63FF : #4A4A70;
+                                    border-color: tw.selected ? #6C63FF : Palette.border;
                                     background: transparent;
 
                                     if tw.selected : Rectangle {
@@ -965,12 +1059,12 @@ export component MainWindow inherits Window {
                                         text: tw.title;
                                         font-size: 14px;
                                         font-weight: 700;
-                                        color: #F0F0FF;
+                                        color: Palette.text-primary;
                                     }
                                     Text {
                                         text: tw.description;
                                         font-size: 12px;
-                                        color: #8888AA;
+                                        color: Palette.text-secondary;
                                         wrap: word-wrap;
                                     }
                                 }
@@ -986,7 +1080,7 @@ export component MainWindow inherits Window {
                                         text: tw.is-online ? "ONLINE" : "OFFLINE";
                                         font-size: 11px;
                                         font-weight: 700;
-                                        color: tw.is-online ? #00D4AA : #8888AA;
+                                        color: tw.is-online ? Palette.badge-teal-text : Palette.text-secondary;
                                         vertical-alignment: center;
                                     }
 
@@ -1029,9 +1123,9 @@ export component MainWindow inherits Window {
                             if tw.show-code : Rectangle {
                                 height: 38px;
                                 border-radius: 6px;
-                                background: #0D0D18;
+                                background: Palette.surface-code;
                                 border-width: 1px;
-                                border-color: #24243E;
+                                border-color: Palette.border-subtle;
 
                                 HorizontalLayout {
                                     padding-left: 12px;
@@ -1042,7 +1136,7 @@ export component MainWindow inherits Window {
                                         text: tw.command;
                                         font-family: "Consolas";
                                         font-size: 12px;
-                                        color: #00D4AA;
+                                        color: Palette.text-code;
                                         vertical-alignment: center;
                                         horizontal-stretch: 1;
                                         overflow: elide;
@@ -1053,9 +1147,9 @@ export component MainWindow inherits Window {
                                         width: 72px;
                                         y: (parent.height - self.height) / 2;
                                         border-radius: 5px;
-                                        background: copy-ta.has-hover ? #2A2A48 : #212138;
+                                        background: copy-ta.has-hover ? Palette.surface-high : Palette.surface-elevated;
                                         border-width: 1px;
-                                        border-color: #2E2E50;
+                                        border-color: Palette.border;
 
                                         copy-ta := TouchArea {
                                             mouse-cursor: pointer;
@@ -1064,7 +1158,7 @@ export component MainWindow inherits Window {
                                         Text {
                                             text: root.copied-tweak-id == tw.id ? "✓ Copied" : "📋 Copy";
                                             font-size: 11px;
-                                            color: root.copied-tweak-id == tw.id ? #00D4AA : #D0D0F0;
+                                            color: root.copied-tweak-id == tw.id ? Palette.badge-teal-text : Palette.text-chip;
                                             horizontal-alignment: center;
                                             vertical-alignment: center;
                                         }
@@ -1079,9 +1173,9 @@ export component MainWindow inherits Window {
             // Bottom bar
             Rectangle {
                 height: 60px;
-                background: #13131F;
+                background: Palette.bg-bar;
                 border-width: 1px;
-                border-color: #20203A;
+                border-color: Palette.border-subtle;
 
                 HorizontalLayout {
                     padding-left: 24px;
@@ -1091,7 +1185,7 @@ export component MainWindow inherits Window {
                     Text {
                         text: "🛡  " + root.tweaks-status + " • Thực thi tự động qua PowerShell / CMD với quyền Administrator";
                         font-size: 12px;
-                        color: #8888AA;
+                        color: Palette.text-secondary;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                         overflow: elide;
@@ -1136,7 +1230,7 @@ export component MainWindow inherits Window {
         // ════════════════════════════════════════════════════════════════════
         if root.active-tab == 2 : Rectangle {
             vertical-stretch: 1;
-            background: #0F0F1A;
+            background: Palette.bg-deep;
 
             Rectangle {
                 width: 540px;
@@ -1144,9 +1238,9 @@ export component MainWindow inherits Window {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 border-radius: 16px;
-                background: #161628;
+                background: Palette.surface;
                 border-width: 1px;
-                border-color: #2E2E50;
+                border-color: Palette.border;
 
                 VerticalLayout {
                     padding: 32px;
@@ -1160,21 +1254,21 @@ export component MainWindow inherits Window {
                             text: "🛟  WinPE";
                             font-size: 26px;
                             font-weight: 700;
-                            color: #F0F0FF;
+                            color: Palette.text-primary;
                         }
                         Rectangle {
                             height: 26px;
                             width: 54px;
                             y: 4px;
                             border-radius: 6px;
-                            background: #212138;
+                            background: Palette.surface-elevated;
                             border-width: 1px;
                             border-color: #00D4AA;
                             Text {
                                 text: root.winpe-version;
                                 font-size: 12px;
                                 font-weight: 700;
-                                color: #00D4AA;
+                                color: Palette.badge-teal-text;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
@@ -1184,7 +1278,7 @@ export component MainWindow inherits Window {
                     Text {
                         text: "Tạo USB Boot WinPE v3.0 cứu hộ máy tính chuyên nghiệp, tích hợp bộ công cụ phân vùng ổ đĩa, sao lưu / phục hồi hệ thống, kiểm tra phần cứng và nạp driver cứu hộ tự động.";
                         font-size: 13px;
-                        color: #A0A0C8;
+                        color: Palette.text-secondary;
                         horizontal-alignment: center;
                         wrap: word-wrap;
                     }
@@ -1194,14 +1288,14 @@ export component MainWindow inherits Window {
                         width: 240px;
                         x: (parent.width - self.width) / 2;
                         border-radius: 8px;
-                        background: #212138;
+                        background: Palette.surface-elevated;
                         border-width: 1px;
                         border-color: #6C63FF;
                         Text {
                             text: "🚀 Sẵn sàng ra mắt trong WinPE v3.0";
                             font-size: 12px;
                             font-weight: 600;
-                            color: #9A93FF;
+                            color: Palette.badge-accent-text;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
