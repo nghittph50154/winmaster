@@ -33,9 +33,11 @@ if (-not (Test-Path $workDir)) {
     New-Item -ItemType Directory -Path $workDir -Force | Out-Null
 }
 
-if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) {
-    Add-MpPreference -ExclusionPath $workDir -ErrorAction SilentlyContinue
-}
+try {
+    if (Get-Command Add-MpPreference -ErrorAction SilentlyContinue) {
+        Add-MpPreference -ExclusionPath $workDir -ErrorAction SilentlyContinue
+    }
+} catch {}
 
 # Fetch remote ETag to detect new builds even on the same version number
 $remoteEtag = ""
@@ -83,7 +85,7 @@ if ((Test-Path $exePath) -and (Test-Path $versionFile)) {
 
 if (-not $needDownload) {
     Unblock-File -Path $exePath -ErrorAction SilentlyContinue
-    & "$exePath"
+    Start-Process -FilePath $exePath -WorkingDirectory $extractPath
     exit
 }
 
@@ -110,5 +112,5 @@ Set-Content -Path $versionFile -Value $EXPECTED_VERSION
 if ($remoteEtag) { Set-Content -Path $etagFile -Value $remoteEtag }
 
 Write-Host "Launching WinMaster $DISPLAY_VERSION..." -ForegroundColor Cyan
-& "$exePath"
+Start-Process -FilePath $exePath -WorkingDirectory $extractPath
 
