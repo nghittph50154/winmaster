@@ -1,4 +1,4 @@
-import { ScrollView, LineEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 
 export struct AppItem {
     id: string,
@@ -319,11 +319,28 @@ export component MainWindow inherits Window {
                             vertical-alignment: center;
                         }
 
-                        search-input := LineEdit {
-                            text <=> root.search-text;
-                            placeholder-text: "Tìm kiếm phần mềm (Chrome, Zalo, Steam, Python, Office...)";
-                            font-size: 13px;
-                            edited(val) => { root.search-changed(val); }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            clip: true;
+
+                            if root.search-text == "" : Text {
+                                text: "Tìm kiếm phần mềm (Chrome, Zalo, Steam, Python, Office...)";
+                                font-size: 13px;
+                                color: #6A6A90;
+                                vertical-alignment: center;
+                                x: 0px;
+                            }
+
+                            search-input := TextInput {
+                                text <=> root.search-text;
+                                font-size: 13px;
+                                color: #F0F0FF;
+                                selection-background-color: #6C63FF;
+                                selection-foreground-color: #FFFFFF;
+                                vertical-alignment: center;
+                                single-line: true;
+                                edited => { root.search-changed(self.text); }
+                            }
                         }
 
                         if root.search-text != "" : Rectangle {
@@ -402,119 +419,124 @@ export component MainWindow inherits Window {
                     padding-left: 24px;
                     padding-right: 24px;
                     padding-bottom: 16px;
-                    spacing: 8px;
+                    spacing: 0px;
 
                     for app in root.apps : Rectangle {
-                        if app.visible : Rectangle {
-                            height: 62px;
-                            border-radius: 10px;
-                            background: app.selected ? #212142 : (app-ta.has-hover ? #1E1E34 : #171728);
-                            border-width: 1px;
-                            border-color: app.selected ? #6C63FF : (app.status-code == 5 ? #00C896 : (app.status-code == 6 ? #FF4C6A : #262642));
+                        height: app.visible ? 70px : 0px;
+                        clip: true;
 
-                            app-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.toggle-app(app.id); }
+                        Rectangle {
+                            y: 4px;
+                            height: 62px;
+                            width: parent.width;
+                        border-radius: 10px;
+                        background: app.selected ? #212142 : (app-ta.has-hover ? #1E1E34 : #171728);
+                        border-width: 1px;
+                        border-color: app.selected ? #6C63FF : (app.status-code == 5 ? #00C896 : (app.status-code == 6 ? #FF4C6A : #262642));
+
+                        app-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-app(app.id); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 14px;
+
+                            // Custom Checkbox
+                            Rectangle {
+                                width: 20px;
+                                height: 20px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 5px;
+                                background: app.selected ? #6C63FF : #13131F;
+                                border-width: 1.5px;
+                                border-color: app.selected ? #857DFF : #4A4A70;
+
+                                if app.selected : Text {
+                                    text: "✓";
+                                    font-size: 13px;
+                                    font-weight: 800;
+                                    color: #FFFFFF;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
                             }
 
-                            HorizontalLayout {
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                spacing: 14px;
+                            // Name + Category + Description
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 3px;
 
-                                // Custom Checkbox
-                                Rectangle {
-                                    width: 20px;
-                                    height: 20px;
-                                    y: (parent.height - self.height) / 2;
-                                    border-radius: 5px;
-                                    background: app.selected ? #6C63FF : #13131F;
-                                    border-width: 1.5px;
-                                    border-color: app.selected ? #857DFF : #4A4A70;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: start;
 
-                                    if app.selected : Text {
-                                        text: "✓";
-                                        font-size: 13px;
-                                        font-weight: 800;
-                                        color: #FFFFFF;
-                                        horizontal-alignment: center;
+                                    Text {
+                                        text: app.name;
+                                        font-size: 14px;
+                                        font-weight: 600;
+                                        color: #F0F0FF;
                                         vertical-alignment: center;
                                     }
-                                }
 
-                                // Name + Category + Description
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    spacing: 3px;
-
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        alignment: start;
-
-                                        Text {
-                                            text: app.name;
-                                            font-size: 14px;
-                                            font-weight: 600;
-                                            color: #F0F0FF;
-                                            vertical-alignment: center;
-                                        }
-
-                                        Rectangle {
-                                            height: 18px;
-                                            border-radius: 4px;
-                                            background: #212138;
-                                            y: (parent.height - self.height) / 2;
-                                            HorizontalLayout {
-                                                padding-left: 7px;
-                                                padding-right: 7px;
-                                                Text {
-                                                    text: app.category;
-                                                    font-size: 10px;
-                                                    color: #8888AA;
-                                                    vertical-alignment: center;
-                                                }
+                                    Rectangle {
+                                        height: 18px;
+                                        border-radius: 4px;
+                                        background: #212138;
+                                        y: (parent.height - self.height) / 2;
+                                        HorizontalLayout {
+                                            padding-left: 7px;
+                                            padding-right: 7px;
+                                            Text {
+                                                text: app.category;
+                                                font-size: 10px;
+                                                color: #8888AA;
+                                                vertical-alignment: center;
                                             }
                                         }
                                     }
-
-                                    Text {
-                                        text: app.description;
-                                        font-size: 12px;
-                                        color: #8888AA;
-                                        overflow: elide;
-                                    }
                                 }
 
-                                // Status badge
-                                if app.status-code > 0 : Rectangle {
-                                    height: 26px;
-                                    y: (parent.height - self.height) / 2;
-                                    border-radius: 6px;
-                                    background: app.status-code == 5 ? #0B2E26 :
-                                                app.status-code == 6 ? #33141E :
-                                                app.status-code == 7 ? #2B2415 : #1D253E;
-                                    border-width: 1px;
-                                    border-color: app.status-code == 5 ? #00C896 :
-                                                  app.status-code == 6 ? #FF4C6A :
-                                                  app.status-code == 7 ? #FFB347 : #4FC3F7;
+                                Text {
+                                    text: app.description;
+                                    font-size: 12px;
+                                    color: #8888AA;
+                                    overflow: elide;
+                                }
+                            }
 
-                                    HorizontalLayout {
-                                        padding-left: 10px;
-                                        padding-right: 10px;
-                                        Text {
-                                            text: app.status-text;
-                                            font-size: 11px;
-                                            font-weight: 600;
-                                            color: app.status-code == 5 ? #00E0A8 :
-                                                   app.status-code == 6 ? #FF7088 :
-                                                   app.status-code == 7 ? #FFB347 : #7AD7FF;
-                                            vertical-alignment: center;
-                                        }
+                            // Status badge
+                            if app.status-code > 0 : Rectangle {
+                                height: 26px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 6px;
+                                background: app.status-code == 5 ? #0B2E26 :
+                                            app.status-code == 6 ? #33141E :
+                                            app.status-code == 7 ? #2B2415 : #1D253E;
+                                border-width: 1px;
+                                border-color: app.status-code == 5 ? #00C896 :
+                                              app.status-code == 6 ? #FF4C6A :
+                                              app.status-code == 7 ? #FFB347 : #4FC3F7;
+
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    Text {
+                                        text: app.status-text;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        color: app.status-code == 5 ? #00E0A8 :
+                                               app.status-code == 6 ? #FF7088 :
+                                               app.status-code == 7 ? #FFB347 : #7AD7FF;
+                                        vertical-alignment: center;
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
@@ -849,6 +871,7 @@ export component MainWindow inherits Window {
                                 if tw.has-toggle : HorizontalLayout {
                                     spacing: 8px;
                                     height: 26px;
+                                    horizontal-stretch: 0;
                                     y: 2px;
 
                                     Text {
@@ -877,7 +900,8 @@ export component MainWindow inherits Window {
                                             font-size: 10px;
                                             font-weight: 700;
                                             color: #FFFFFF;
-                                            x: tw.is-online ? 9px : 28px;
+                                            x: tw.is-online ? 10px : 28px;
+                                            height: parent.height;
                                             vertical-alignment: center;
                                         }
 
@@ -967,6 +991,7 @@ export component MainWindow inherits Window {
 
                     GhostButton {
                         label: "💻 PowerShell Log";
+                        y: (parent.height - self.height) / 2;
                         clicked => { root.open-ps-log(); }
                     }
 
