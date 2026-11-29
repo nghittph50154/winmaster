@@ -71,6 +71,11 @@ WinMaster/
 │   ├── tweaks.rs           ← Thực thi Tweaks (MAS, WinUtil, IDM Online/Offline, WinRAR)
 │   └── logger.rs           ← Nhật ký thời gian thực qua PowerShell Live Log
 │
+├── assets/
+│   ├── icons/              ← Bộ icon ứng dụng (60+ app)
+│   ├── WinMaster.ico       ← Icon ứng dụng chính
+│   └── icon_app.png
+│
 ├── config/
 │   └── applications.json   ← Cơ sở dữ liệu danh mục phần mềm (Single Source of Truth)
 │
@@ -92,8 +97,8 @@ WinMaster/
 
 ## 📋 Yêu cầu hệ thống
 
-- **Hệ điều hành:** Windows 10 (bản 1809 trở lên) hoặc Windows 11 (khuyên dùng).
-- **Nền tảng thực thi:** Đã tích hợp sẵn .NET 10 runtime trong gói self-contained, không cần cài đặt thêm runtime bên ngoài.
+- **Hệ điều hành:** Windows 10 (bản 1809 trở lên, hỗ trợ cả LTSC/Ghost) hoặc Windows 11.
+- **Nền tảng thực thi:** Biên dịch thuần native bằng Rust + Slint (`WinMaster.exe`), **không cần cài đặt .NET, Python hay WebView2**.
 - **Trình quản lý gói:** Hỗ trợ tốt nhất khi có `winget` (mặc định có sẵn trên Windows 11 và Windows 10 mới).
 - **Kết nối mạng:** Kết nối Internet ổn định để tải phần mềm.
 
@@ -102,24 +107,24 @@ WinMaster/
 ## 🛠️ Hướng dẫn phát triển & Biên dịch
 
 ### Chuẩn bị môi trường
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Visual Studio 2022 / VS Code với C# Dev Kit
-- Hệ điều hành Windows (WPF yêu cầu môi trường Windows)
+- [Rust Toolchain (`rustup` / `cargo`)](https://rustup.rs/) (`x86_64-pc-windows-msvc`)
+- Visual Studio 2022 / Build Tools with C++ (MSVC linker)
+- Hệ điều hành Windows
 
 ### Clone và chạy thử
-```bash
+```powershell
 git clone https://github.com/nghittph50154/winmaster.git
 cd winmaster
-dotnet build src/WinMaster/WinMaster.csproj
-dotnet run --project src/WinMaster/WinMaster.csproj
+cargo run --release
 ```
 
-### Đóng gói bản phát hành (Publish & Package)
+### Đóng gói bản phát hành (Build & Package)
 ```powershell
-# 1. Xuất bản ứng dụng tự chứa (Self-contained)
-dotnet publish src/WinMaster/WinMaster.csproj -c Release -r win-x64 --self-contained true -o publish_out/
+# 1. Biên dịch bản tối ưu Release
+cargo build --release
 
-# 2. Đóng gói vào WinMaster.zip
+# 2. Chép file thực thi & đóng gói vào WinMaster.zip
+Copy-Item target\release\WinMaster.exe publish_out\WinMaster.exe -Force
 powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1
 ```
 
@@ -127,11 +132,12 @@ powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1
 
 ## 📝 Nhật ký thay đổi (Changelog)
 
-### [v2.0.0] — 29/11/2026 *(Phiên bản hiện tại)*
+### [v2.0.0] — 30/11/2026 *(Phiên bản hiện tại)*
 - **Viết lại toàn bộ bằng Rust + Slint (Native Edition):**
-  - Siêu nhẹ: đóng gói `WinMaster.zip` giảm từ **65.4 MB** xuống chỉ còn **~6.7 MB** (giảm ~90%), chạy độc lập trên mọi máy **Windows 10 – Windows 11** (kể cả bản LTSC/Ghost không có .NET hay WebView2).
-  - Khởi động tức thì, bộ nhớ RAM tiêu thụ cực thấp, giao diện Dark Theme bo góc mượt mà với bộ lọc danh mục & tìm kiếm tức thì.
-  - Giữ nguyên toàn bộ tính năng: 3 chế độ cài đặt (Silent / Setup / Download Only), tự động uncheck hàng đợi, nút **⏹ DỪNG**, Tweaks (MAS, WinUtil, IDM Online/Offline, Win11Debloat, WinRAR), fallback tự động khi `winget install` lỗi, xử lý UAC & tham số silent thông minh.
+  - **Siêu nhẹ & chạy mọi Windows 10 – 11:** Đóng gói `WinMaster.zip` giảm từ **65.4 MB** xuống chỉ còn **~10.4 MB** (đã bao gồm trọn bộ icon 60+ ứng dụng), chạy độc lập hoàn toàn mà không cần .NET hay WebView2 (hỗ trợ cả bản LTSC/Ghost).
+  - **Giao diện trực quan chuẩn WinMaster:** Lưới thẻ hình chữ nhật đứng kèm icon & tên căn giữa tách riêng theo từng **Category**, thanh tìm kiếm Dark Theme với icon vector SVG, thanh lọc Category cuộn ngang mượt bằng con lăn chuột.
+  - **Hiệu năng & trải nghiệm thực thi:** Stream log `winget` trực tiếp từng giây sang cửa sổ **PowerShell Live Log**, nút **■ DỪNG** ngắt ngay tiến trình đang chạy và không tự cài lại khi người dùng bấm Hủy, 3 chế độ cài đặt (Cài tự động / Hiện Setup / Chỉ tải file) với icon SVG sắc nét, tự động bỏ chọn hàng đợi, fallback tự động khi `winget install` lỗi, xử lý UAC & tham số silent thông minh.
+  - **Tweaks đầy đủ:** MAS (Windows/Office), WinUtil, IDM Activation (IAS với công tắc **ONLINE / OFFLINE**), Win11Debloat và WinRAR.
 - **Cập nhật WinPE → `v3.0`:**
   - Nâng cấp mục WinPE lên phiên bản **v3.0**.
 
