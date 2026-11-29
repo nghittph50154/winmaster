@@ -47,8 +47,9 @@ irm bit.ly/phongvntv | iex
 - **🧹 Tự động dọn dẹp hệ thống**: Tự động quét và dọn sạch các tệp tin tạm và tệp cấu hình `.yaml` sau mỗi phiên làm việc.
 - **⚙️ TWEAKS Menu**: 
   - Tích hợp công cụ tối ưu hóa hệ thống hàng đầu **WinUtil (Chris Titus Tech)**.
-  - Kích hoạt bản quyền Windows & Microsoft Office qua **MAS**.
-  - Kích hoạt và cập nhật bản quyền Internet Download Manager (IDM) qua **IAS**.
+  - Kích hoạt bản quyền Windows & Microsoft Office qua **MAS (Microsoft Activation Scripts)**.
+  - Kích hoạt và cập nhật bản quyền Internet Download Manager (IDM) qua **IAS (IDM Activation Script)** với công tắc chuyển đổi linh hoạt chế độ **Online / Offline**.
+  - Tối ưu hóa & gỡ bỏ bloatware Windows 11 với **Win11Debloat**.
   - Tự động kích hoạt bản quyền WinRAR chỉ với 1 cú click.
 - **Giao diện Dark Theme cao cấp**: Tràn viền, bo góc hiện đại, tối ưu không gian hiển thị, hiệu ứng chuyển động mượt mà.
 - **Tìm kiếm & Bộ lọc tức thì**: Tìm nhanh ứng dụng theo tên, mô tả hoặc tag.
@@ -78,6 +79,7 @@ WinMaster/
 │   └── WinMaster.zip       ← Gói ứng dụng biên dịch sẵn phục vụ cài đặt nhanh
 │
 ├── scripts/
+│   ├── IDM/                ← Bộ script kích hoạt IDM ngoại tuyến (IAS.cmd, IAS.ps1)
 │   ├── install.ps1         ← Script cài đặt từ xa chính thức
 │   ├── pack_release.ps1    ← Script đóng gói WinMaster.zip tự động
 │   └── winrar.ps1          ← Script kích hoạt bản quyền WinRAR
@@ -130,7 +132,15 @@ powershell -ExecutionPolicy Bypass -File scripts\pack_release.ps1
 - **Nâng cấp Tweaks IDM Activation (IAS):**
   - Chuyển lệnh Online sang nguồn chính thức mới nhất: `iwr -useb https://raw.githubusercontent.com/hanmaoye/IDM-Activation-Script/main/IAS.ps1 | iex`
   - Tích hợp trọn bộ script kích hoạt Offline độc lập mới nhất từ `hanmaoye/IDM-Activation-Script` (`IAS.cmd`), cho phép kích hoạt hoàn toàn ngoại tuyến không cần mạng.
-  - Tinh chỉnh công tắc gạt Online/Offline hiển thị và thực thi chuẩn xác theo từng chế độ đã chọn.
+  - Hỗ trợ công tắc gạt **ONLINE / OFFLINE** trực tiếp trên giao diện:
+    - Khi ở chế độ **ONLINE**: Tải và thực thi phiên bản trực tiếp từ GitHub qua Internet.
+    - Khi ở chế độ **OFFLINE**: Khởi chạy trực tiếp file `IAS.cmd` trong thư mục `scripts/IDM/` với đầy đủ quyền Administrator.
+- **Cải tiến cơ chế chọn ứng dụng (Checkbox Queue):**
+  - Cơ chế chọn ứng dụng bằng checkbox độc lập: chỉ xử lý những ứng dụng được tick.
+  - Tự động bỏ chọn (uncheck) các ứng dụng ngay sau khi tiếp nhận lệnh để tránh chạy lặp lại.
+  - Bổ sung nút **⏹ DỪNG** nổi bật màu đỏ cho phép hủy ngay hàng đợi cài đặt khi đang chạy.
+- **Cập nhật phần cứng:**
+  - Cập nhật thông tin và đường dẫn tải driver chính thức cho dòng bảng vẽ **XP-Pen Deco 640**.
 
 ---
 
