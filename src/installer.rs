@@ -39,18 +39,145 @@ fn is_exe_success_code(code: i32) -> bool {
     code == 0 || code == 3010 || code == 1641
 }
 
-fn find_winget_exe() -> String {
+static WINGET_READY: AtomicBool = AtomicBool::new(false);
+
+fn can_execute_winget(exe: &str) -> bool {
+    std::process::Command::new(exe)
+        .arg("--version")
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+fn find_working_winget_exe() -> Option<String> {
     if let Some(local) = dirs::data_local_dir() {
         let standalone = local.join("WinMaster").join("winget").join("winget.exe");
         if standalone.exists() {
-            return standalone.to_string_lossy().to_string();
+            let s = standalone.to_string_lossy().to_string();
+            if can_execute_winget(&s) {
+                return Some(s);
+            }
         }
         let alias = local.join("Microsoft").join("WindowsApps").join("winget.exe");
         if alias.exists() {
-            return alias.to_string_lossy().to_string();
+            let s = alias.to_string_lossy().to_string();
+            if can_execute_winget(&s) {
+                return Some(s);
+            }
         }
     }
-    "winget".to_string()
+    if can_execute_winget("winget") {
+        return Some("winget".to_string());
+    }
+    None
+}
+
+async fn ensure_winget_installed(
+    cancel: &Arc<AtomicBool>,
+    logger: &LogService,
+    on_status: &(dyn Fn(&str) + Send + Sync),
+) -> Result<String, String> {
+    if WINGET_READY.load(Ordering::Relaxed) {
+        if let Some(exe) = find_working_winget_exe() {
+            return Ok(exe);
+        }
+    }
+
+    if let Some(exe) = find_working_winget_exe() {
+        WINGET_READY.store(true, Ordering::Relaxed);
+        return Ok(exe);
+    }
+
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Đã hủy bởi người dùng.".into());
+    }
+
+    on_status("⚡ WinGet chưa sẵn sàng. Đang tự động cài đặt WinGet...");
+    logger.log("WARN", "WinGet chưa có sẵn hoặc bị lỗi (1920). Đang tự động cài đặt WinGet...");
+
+    // Step 1: Repair-WinGetPackageManager / Register existing Appx
+    let ps_repair = r#"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+try {
+    Get-AppxPackage -AllUsers *DesktopAppInstaller* -ErrorAction SilentlyContinue | ForEach-Object {
+        Add-AppxPackage -DisableDevelopmentMode -Register "$($_.InstallLocation)\AppxManifest.xml" -ErrorAction SilentlyContinue
+    }
+} catch {}
+try {
+    Install-PackageProvider -Name NuGet -Force -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
+    Install-Module -Name Microsoft.WinGet.Client -Force -Confirm:$false -ErrorAction SilentlyContinue | Out-Null
+    Repair-WinGetPackageManager -AllUsers -ErrorAction SilentlyContinue | Out-Null
+} catch {}
+"#;
+    let _ = tokio::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps_repair])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .await;
+
+    if let Some(exe) = find_working_winget_exe() {
+        logger.log("OK", "Kích hoạt WinGet thành công!");
+        WINGET_READY.store(true, Ordering::Relaxed);
+        return Ok(exe);
+    }
+
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Đã hủy bởi người dùng.".into());
+    }
+
+    // Step 2: Download VCLibs + Official WinGet msixbundle & install/extract standalone
+    on_status("Đang tải WinGet chính thức từ Microsoft...");
+    logger.log("INFO", "Đang tải Microsoft.DesktopAppInstaller và VCLibs từ Microsoft...");
+
+    let ps_install = r#"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+$ProgressPreference = 'SilentlyContinue'
+try {
+    $vclibs = "$env:TEMP\Microsoft.VCLibs.x64.14.00.Desktop.appx"
+    Invoke-WebRequest -Uri "https://aka.ms/Microsoft.VCLibs.x64.14.00.Desktop.appx" -OutFile $vclibs -UseBasicParsing -ErrorAction SilentlyContinue
+    if (Test-Path $vclibs) {
+        Add-AppxPackage -Path $vclibs -ErrorAction SilentlyContinue
+        Remove-Item $vclibs -Force -ErrorAction SilentlyContinue
+    }
+} catch {}
+try {
+    $bundle = "$env:TEMP\Microsoft.DesktopAppInstaller.msixbundle"
+    Invoke-WebRequest -Uri "https://github.com/microsoft/winget-cli/releases/latest/download/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -OutFile $bundle -UseBasicParsing
+    if (Test-Path $bundle) {
+        try { Add-AppxPackage -Path $bundle -ForceApplicationShutdown -ErrorAction Stop } catch {}
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($bundle)
+        $x64 = $zip.Entries | Where-Object { $_.Name -like "*x64.msix" } | Select-Object -First 1
+        if ($x64) {
+            $tempMsix = "$env:TEMP\AppInstaller_x64.msix"
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($x64, $tempMsix, $true)
+            $zip.Dispose()
+            $wingetDir = "$env:LOCALAPPDATA\WinMaster\winget"
+            if (-not (Test-Path $wingetDir)) { New-Item -ItemType Directory -Path $wingetDir -Force | Out-Null }
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($tempMsix, $wingetDir, $true)
+            Remove-Item $tempMsix -Force -ErrorAction SilentlyContinue
+            Get-ChildItem -Path $wingetDir -Recurse | Unblock-File -ErrorAction SilentlyContinue
+        } else {
+            $zip.Dispose()
+        }
+        Remove-Item $bundle -Force -ErrorAction SilentlyContinue
+    }
+} catch {}
+"#;
+    let _ = tokio::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps_install])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .await;
+
+    if let Some(exe) = find_working_winget_exe() {
+        logger.log("OK", "Cài đặt WinGet thành công!");
+        WINGET_READY.store(true, Ordering::Relaxed);
+        return Ok(exe);
+    }
+
+    Err("Không thể tự động cài đặt WinGet trên bản Windows này (AtomOS/LTSC). Hãy thử ứng dụng tải trực tiếp hoặc cài App Installer từ Microsoft Store.".into())
 }
 
 fn cleanup_yaml_manifests(dir: &Path) {
@@ -88,7 +215,7 @@ async fn run_winget_cmd(
         return Err("Đã hủy bởi người dùng.".into());
     }
 
-    let winget = find_winget_exe();
+    let winget = ensure_winget_installed(cancel, logger, on_status).await?;
     let mut cmd = tokio::process::Command::new(&winget);
     cmd.args(args);
     cmd.creation_flags(CREATE_NO_WINDOW);
