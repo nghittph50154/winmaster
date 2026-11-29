@@ -585,6 +585,60 @@ public class DirectInstaller : IInstaller
         return await RunExecutableProcess(filePath, app, result, isInteractive, outputProgress, cancellationToken);
     }
 
+    private static string ResolveSilentExeArgs(string filePath, ApplicationEntry app)
+    {
+        if (!string.IsNullOrWhiteSpace(app.Installer.SilentArgs))
+            return app.Installer.SilentArgs;
+
+        var fileName = Path.GetFileName(filePath).ToLowerInvariant();
+
+        if (fileName.StartsWith("python-") || app.Id.StartsWith("python"))
+            return "/quiet InstallAllUsers=1 PrependPath=1";
+
+        if (fileName.Contains("vmware") || app.Id == "vmware")
+            return "/s /v\"/qn EULAS_AGREED=1 AUTOSOFTWAREUPDATE=0 DATACOLLECTION=0 REBOOT=ReallySuppress\"";
+
+        if (fileName.Contains("ultraviewer") || app.Id == "ultraviewer")
+            return "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART";
+
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(filePath);
+            var meta = $"{info.FileDescription} {info.ProductName} {info.Comments}";
+            if (meta.Contains("Inno Setup", StringComparison.OrdinalIgnoreCase))
+                return "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART";
+        }
+        catch { }
+
+        return "/S";
+    }
+
+    private static async Task<int> StartAndWaitProcessAsync(
+        string executable,
+        string arguments,
+        string workingDir,
+        bool isInteractive,
+        CancellationToken cancellationToken)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = executable,
+            Arguments = arguments,
+            WorkingDirectory = workingDir,
+            UseShellExecute = true,
+            WindowStyle = isInteractive ? ProcessWindowStyle.Normal : ProcessWindowStyle.Hidden
+        };
+
+        using var process = Process.Start(psi)
+            ?? throw new InvalidOperationException("Failed to start installer process.");
+
+        await process.WaitForExitAsync(cancellationToken);
+        return process.ExitCode;
+    }
+
+    private static bool IsSuccessExitCode(int exitCode)
+        => exitCode == 0 || exitCode == 3010 || exitCode == 1641;
+
     private static async Task<InstallResult> RunExecutableProcess(
         string filePath,
         ApplicationEntry app,
@@ -602,7 +656,7 @@ public class DirectInstaller : IInstaller
         {
             arguments = category == FileCategory.Installer
                 ? $"/i \"{filePath}\" /quiet /norestart"
-                : "/S";
+                : ResolveSilentExeArgs(filePath, app);
         }
         else
         {
@@ -617,35 +671,38 @@ public class DirectInstaller : IInstaller
             if (string.IsNullOrWhiteSpace(workingDir) || !Directory.Exists(workingDir))
                 workingDir = AppDomain.CurrentDomain.BaseDirectory;
 
-            var psi = new ProcessStartInfo
-            {
-                FileName = executable,
-                Arguments = arguments,
-                WorkingDirectory = workingDir,
-                UseShellExecute = isInteractive,
-                CreateNoWindow = !isInteractive
-            };
+            var exitCode = await StartAndWaitProcessAsync(executable, arguments, workingDir, isInteractive, cancellationToken);
 
-            using var process = Process.Start(psi);
-            if (process is null)
+            // If default "/S" failed for an unknown .exe in silent mode, retry common silent flags
+            if (!isInteractive && category != FileCategory.Installer && !IsSuccessExitCode(exitCode)
+                && string.IsNullOrWhiteSpace(app.Installer.SilentArgs) && arguments == "/S"
+                && !cancellationToken.IsCancellationRequested)
             {
-                result.Status = InstallStatus.Failed;
-                result.ErrorMessage = "Failed to start installer process.";
-                return result;
+                foreach (var fallbackArgs in new[] { "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", "/quiet /norestart" })
+                {
+                    outputProgress?.Report($"Thử lại cài đặt im lặng với tham số {fallbackArgs}...");
+                    exitCode = await StartAndWaitProcessAsync(executable, fallbackArgs, workingDir, isInteractive, cancellationToken);
+                    if (IsSuccessExitCode(exitCode))
+                        break;
+                }
             }
 
-            await process.WaitForExitAsync(cancellationToken);
-            result.ExitCode = process.ExitCode;
+            result.ExitCode = exitCode;
 
-            // Exit code 0 or 3010 (restart required) indicate success
-            result.Status = (process.ExitCode == 0 || process.ExitCode == 3010)
+            // Exit code 0, 3010 (restart required), or 1641 (reboot initiated) indicate success
+            result.Status = IsSuccessExitCode(exitCode)
                 ? InstallStatus.Installing
                 : InstallStatus.Failed;
 
-            if (process.ExitCode == 3010)
+            if (exitCode == 3010 || exitCode == 1641)
                 outputProgress?.Report("Installation complete. A restart may be required.");
             else if (result.Status == InstallStatus.Failed)
-                result.ErrorMessage = $"Installer exited with code {process.ExitCode}";
+                result.ErrorMessage = $"Installer exited with code {exitCode}";
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            result.Status = InstallStatus.Failed;
+            result.ErrorMessage = "Người dùng đã hủy cấp quyền Administrator (UAC).";
         }
         catch (Exception ex)
         {

@@ -137,62 +137,9 @@ public class FixedSourceInstaller : IInstaller
             return result;
         }
 
-        // EXE or MSI — run with or without GUI window based on isInteractive
+        // EXE or MSI — delegate to shared installer execution helper (handles UAC & silent args)
         outputProgress?.Report($"Running installer for {app.DisplayName}...");
-
-        try
-        {
-            ProcessStartInfo psi;
-
-            if (category == FileCategory.Installer)
-            {
-                // MSI
-                psi = new ProcessStartInfo
-                {
-                    FileName = "msiexec.exe",
-                    Arguments = isInteractive ? $"/i \"{sourceFile}\"" : $"/i \"{sourceFile}\" /quiet /norestart",
-                    UseShellExecute = isInteractive,
-                    CreateNoWindow = !isInteractive
-                };
-            }
-            else
-            {
-                // EXE
-                psi = new ProcessStartInfo
-                {
-                    FileName = sourceFile,
-                    Arguments = isInteractive ? "" : "/S",
-                    UseShellExecute = isInteractive,
-                    CreateNoWindow = !isInteractive
-                };
-            }
-
-            using var process = Process.Start(psi);
-            if (process is null)
-            {
-                result.Status = InstallStatus.Failed;
-                result.ErrorMessage = "Failed to start installer.";
-                sw.Stop(); result.Duration = sw.Elapsed;
-                return result;
-            }
-
-            await process.WaitForExitAsync(cancellationToken);
-            result.ExitCode = process.ExitCode;
-
-            result.Status = (process.ExitCode == 0 || process.ExitCode == 3010)
-                ? InstallStatus.Installing
-                : InstallStatus.Failed;
-
-            if (process.ExitCode == 3010)
-                outputProgress?.Report("Installation complete. A system restart may be required.");
-            else if (result.Status == InstallStatus.Failed)
-                result.ErrorMessage = $"Installer exited with code {process.ExitCode}";
-        }
-        catch (Exception ex)
-        {
-            result.Status = InstallStatus.Failed;
-            result.ErrorMessage = $"Error running installer: {ex.Message}";
-        }
+        result = await DirectInstaller.RunInstallerFile(sourceFile, category, app, result, customInstallPath, isInteractive, outputProgress, cancellationToken);
 
         sw.Stop();
         result.Duration = sw.Elapsed;

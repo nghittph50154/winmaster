@@ -151,47 +151,114 @@ public class WingetInstaller : IInstaller
         result.ExitCode = psInstallResult.ExitCode;
         result.CompletedAt = DateTime.Now;
 
-        if (psInstallResult.IsSuccess)
+        if (psInstallResult.IsSuccess
+            || psInstallResult.ExitCode == 0
+            || psInstallResult.ExitCode == 3010
+            || psInstallResult.ExitCode == 1641
+            || psInstallResult.ExitCode == unchecked((int)0x8A15002B)
+            || psInstallResult.ExitCode == unchecked((int)0x8A150061)
+            || psInstallResult.ExitCode == unchecked((int)0x8A15010D))
         {
+            if (psInstallResult.ExitCode is unchecked((int)0x8A15002B) or unchecked((int)0x8A150061))
+                outputProgress?.Report($"{app.DisplayName} was already installed or is up to date.");
             result.Status = InstallStatus.Installing; // will be updated by verification
+        }
+        else if (isMsStore)
+        {
+            // Fallback: nếu winget install gặp lỗi Entra ID/Store policy, mở trực tiếp Microsoft Store
+            outputProgress?.Report($"Mở trực tiếp Microsoft Store cho {app.DisplayName} (sử dụng tài khoản đã đăng nhập sẵn)...");
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = $"ms-windows-store://pdp/?productid={wingetId}",
+                    UseShellExecute = true
+                });
+                result.Status = InstallStatus.Installing;
+            }
+            catch
+            {
+                result.Status = InstallStatus.Failed;
+                result.ErrorMessage = "Không thể mở Microsoft Store.";
+            }
+        }
+        else if (!cancellationToken.IsCancellationRequested)
+        {
+            // Fallback: winget install thất bại -> tự động tải file qua winget download rồi chạy file cài đặt trực tiếp
+            outputProgress?.Report($"winget install thất bại ({psInstallResult.Error}). Đang chuyển sang tải file cài đặt và chạy trực tiếp...");
+            var fallbackResult = await TryDownloadAndRunFallbackAsync(app, wingetId, sourceArg, customInstallPath, isInteractive, outputProgress, cancellationToken);
+            if (fallbackResult is not null)
+            {
+                sw.Stop();
+                fallbackResult.Duration = sw.Elapsed;
+                fallbackResult.CompletedAt = DateTime.Now;
+                return fallbackResult;
+            }
+
+            result.Status = InstallStatus.Failed;
+            result.ErrorMessage = string.IsNullOrWhiteSpace(psInstallResult.Error)
+                ? $"Package manager returned exit code {psInstallResult.ExitCode}"
+                : psInstallResult.Error.Trim();
         }
         else
         {
-            // winget exit code 0x8A15002B = already installed (treat as success)
-            if (psInstallResult.ExitCode == unchecked((int)0x8A15002B))
-            {
-                result.Status = InstallStatus.Installing;
-                outputProgress?.Report($"{app.DisplayName} was already installed or is up to date.");
-            }
-            else if (isMsStore)
-            {
-                // Fallback: nếu winget install gặp lỗi Entra ID/Store policy, mở trực tiếp Microsoft Store
-                outputProgress?.Report($"Mở trực tiếp Microsoft Store cho {app.DisplayName} (sử dụng tài khoản đã đăng nhập sẵn)...");
-                try
-                {
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = $"ms-windows-store://pdp/?productid={wingetId}",
-                        UseShellExecute = true
-                    });
-                    result.Status = InstallStatus.Installing;
-                }
-                catch
-                {
-                    result.Status = InstallStatus.Failed;
-                    result.ErrorMessage = "Không thể mở Microsoft Store.";
-                }
-            }
-            else
-            {
-                result.Status = InstallStatus.Failed;
-                result.ErrorMessage = string.IsNullOrWhiteSpace(psInstallResult.Error)
-                    ? $"Package manager returned exit code {psInstallResult.ExitCode}"
-                    : psInstallResult.Error.Trim();
-            }
+            result.Status = InstallStatus.Failed;
+            result.ErrorMessage = "Operation was cancelled.";
         }
 
         return result;
+    }
+
+    private async Task<InstallResult?> TryDownloadAndRunFallbackAsync(
+        ApplicationEntry app,
+        string wingetId,
+        string sourceArg,
+        string? customInstallPath,
+        bool isInteractive,
+        IProgress<string>? outputProgress,
+        CancellationToken cancellationToken)
+    {
+        var tempDownloadDir = Path.Combine(Path.GetTempPath(), $"WinMaster_Winget_{app.Id}");
+        try
+        {
+            if (Directory.Exists(tempDownloadDir))
+                Directory.Delete(tempDownloadDir, true);
+            Directory.CreateDirectory(tempDownloadDir);
+
+            var startTime = DateTime.Now;
+            var downloadArgs = $"download --id \"{wingetId}\" {sourceArg} -d \"{tempDownloadDir}\" --accept-package-agreements --accept-source-agreements";
+            var dlResult = await _psRunner.RunWingetAsync(downloadArgs, cancellationToken, outputProgress);
+
+            CleanupManifestYamlFiles(tempDownloadDir, startTime);
+
+            if (!dlResult.IsSuccess && dlResult.ExitCode != 0)
+                return null;
+
+            var installerFile = Directory.GetFiles(tempDownloadDir, "*.*", SearchOption.AllDirectories)
+                .Where(f =>
+                {
+                    var ext = Path.GetExtension(f).ToLowerInvariant();
+                    return ext is ".exe" or ".msi" or ".msix" or ".msixbundle" or ".appinstaller" or ".zip";
+                })
+                .OrderByDescending(f => new FileInfo(f).Length)
+                .FirstOrDefault();
+
+            if (string.IsNullOrEmpty(installerFile) || !File.Exists(installerFile))
+                return null;
+
+            outputProgress?.Report($"Đã tải {Path.GetFileName(installerFile)}. Đang khởi chạy trình cài đặt...");
+            var result = new InstallResult
+            {
+                ApplicationId = app.Id,
+                ApplicationName = app.DisplayName
+            };
+            var category = FileSystemHelper.GetFileCategory(installerFile);
+            return await DirectInstaller.RunInstallerFile(installerFile, category, app, result, customInstallPath, isInteractive, outputProgress, cancellationToken);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>
