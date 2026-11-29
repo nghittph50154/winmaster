@@ -1,4 +1,4 @@
-# PowerShell online launcher script for WinMaster
+﻿# PowerShell online launcher script for WinMaster
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -25,9 +25,11 @@ $zipPath = "$workDir\WinMaster.zip"
 $extractPath = "$workDir\App"
 $versionFile = "$workDir\version.txt"
 $etagFile = "$workDir\etag.txt"
-$zipUrl = "https://github.com/nghittph50154/winmaster/raw/main/publish_out/WinMaster.zip"
+$zipUrl = "https://raw.githubusercontent.com/nghittph50154/winmaster/main/publish_out/WinMaster.zip"
 $EXPECTED_VERSION = "2.0.0"
+$BUILD_ID = "20261130-0150"
 $DISPLAY_VERSION = "v$EXPECTED_VERSION"
+$VERSION_STAMP = "$EXPECTED_VERSION-$BUILD_ID"
 
 if (-not (Test-Path $workDir)) {
     New-Item -ItemType Directory -Path $workDir -Force | Out-Null
@@ -70,7 +72,7 @@ if ((Test-Path $exePath) -and (Test-Path $versionFile)) {
     $localVersion = (Get-Content $versionFile -Raw).Trim()
     $localEtag = if (Test-Path $etagFile) { (Get-Content $etagFile -Raw).Trim() } else { "" }
 
-    if ($localVersion -eq $EXPECTED_VERSION -and ($remoteEtag -eq "" -or $localEtag -eq $remoteEtag)) {
+    if ($localVersion -eq $VERSION_STAMP -and ($remoteEtag -eq "" -or $localEtag -eq $remoteEtag)) {
         $needDownload = $false
         Write-Host "WinMaster $DISPLAY_VERSION is up to date. Launching..." -ForegroundColor Cyan
     } else {
@@ -108,7 +110,7 @@ Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
 Get-ChildItem -Path $extractPath -Recurse | Unblock-File -ErrorAction SilentlyContinue
 
 # Save version and ETag files after successful download
-Set-Content -Path $versionFile -Value $EXPECTED_VERSION
+Set-Content -Path $versionFile -Value $VERSION_STAMP
 if ($remoteEtag) { Set-Content -Path $etagFile -Value $remoteEtag }
 
 Write-Host "Launching WinMaster $DISPLAY_VERSION..." -ForegroundColor Cyan
